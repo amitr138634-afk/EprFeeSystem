@@ -5,10 +5,11 @@ from django.db import migrations, models
 def backfill_section_master(apps, schema_editor):
     """For each existing ClassSectionMaster row, find or create a matching
     SectionMaster row (by exact text) and link it via the new FK."""
+    db = schema_editor.connection.alias
     ClassSectionMaster = apps.get_model('masters', 'ClassSectionMaster')
     SectionMaster = apps.get_model('masters', 'SectionMaster')
-    for row in ClassSectionMaster.objects.all():
-        section, _ = SectionMaster.objects.get_or_create(section=row.section_name)
+    for row in ClassSectionMaster.objects.using(db).all():
+        section, _ = SectionMaster.objects.using(db).get_or_create(section=row.section_name)
         row.section_master_id = section.id
         row.save(update_fields=['section_master'])
 

@@ -5,10 +5,11 @@ def copy_registration_payments(apps, schema_editor):
     """Carry over existing registration_fee_paid rows into the new fee_paid
     table. stu_id holds the admission_query's id (type='EXTRA'), matching how
     PayRegistrationFeeView now writes new rows."""
+    db = schema_editor.connection.alias
     RegistrationFeePaid = apps.get_model('fees', 'RegistrationFeePaid')
     FeePaid = apps.get_model('fees', 'FeePaid')
-    for old in RegistrationFeePaid.objects.all():
-        FeePaid.objects.create(
+    for old in RegistrationFeePaid.objects.using(db).select_related('admission_query').all():
+        FeePaid.objects.using(db).create(
             stu_id=old.admission_query_id,
             type='EXTRA',
             session=old.admission_query.session,

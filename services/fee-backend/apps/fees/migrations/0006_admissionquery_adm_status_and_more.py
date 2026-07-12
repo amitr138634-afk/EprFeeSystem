@@ -10,10 +10,17 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name='admissionquery',
-            name='adm_status',
-            field=models.CharField(default='enquiry', max_length=20),
+        # adm_status column is created by 0005's raw SQL (ADD COLUMN IF NOT
+        # EXISTS); only record it in Django's model state here.
+        migrations.SeparateDatabaseAndState(
+            state_operations=[
+                migrations.AddField(
+                    model_name='admissionquery',
+                    name='adm_status',
+                    field=models.CharField(default='enquiry', max_length=20),
+                ),
+            ],
+            database_operations=[],
         ),
         migrations.AlterField(
             model_name='admissionquery',

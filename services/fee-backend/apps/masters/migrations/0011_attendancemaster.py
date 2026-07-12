@@ -2,9 +2,10 @@ from django.db import migrations, models
 
 
 def seed_attendance_statuses(apps, schema_editor):
+    db = schema_editor.connection.alias
     AttendanceMaster = apps.get_model('masters', 'AttendanceMaster')
     for name in ['Present', 'Absent', 'Leave']:
-        AttendanceMaster.objects.get_or_create(status_name=name)
+        AttendanceMaster.objects.using(db).get_or_create(status_name=name)
 
 
 def noop(apps, schema_editor):

@@ -9,6 +9,10 @@ class Migration(migrations.Migration):
         ('academics', '0003_delete_subjectallocation'),
         ('staff', '0007_alter_staff_class_assigned_and_more'),
         ('students', '0003_sectionmaster'),
+        # timetable.0003 re-points Timetable.class_ref/section from the old
+        # students.Class/Section (deleted below) to the new master models, so
+        # it must run first.
+        ('timetable', '0003_alter_timetable_options_and_more'),
     ]
 
     operations = [

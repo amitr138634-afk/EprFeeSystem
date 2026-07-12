@@ -9,11 +9,12 @@ def backfill_session(apps, schema_editor):
     # All existing rows pre-date session-scoping — assign them to whichever
     # session the school is actively using (matches the existing
     # StudentTransport test data, session='2026-2027').
-    active = SessionMaster.objects.filter(status=True).order_by('-session_year').first()
+    db = schema_editor.connection.alias
+    active = SessionMaster.objects.using(db).filter(status=True).order_by('-session_year').first()
     session_year = active.session_year if active else ''
 
-    Vehicle.objects.update(session=session_year)
-    Route.objects.update(session=session_year)
+    Vehicle.objects.using(db).update(session=session_year)
+    Route.objects.using(db).update(session=session_year)
 
 
 def noop(apps, schema_editor):

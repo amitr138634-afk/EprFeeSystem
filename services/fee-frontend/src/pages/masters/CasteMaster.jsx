@@ -1,9 +1,11 @@
+import { Users } from 'lucide-react'
 import SimpleLabelMaster from './SimpleLabelMaster'
 import { masterApi } from '../../services/api'
 
 export default function CasteMaster() {
   return (
     <SimpleLabelMaster
+      icon={Users}
       title="Caste Master"
       subtitle="Caste options for student records"
       fieldName="caste_name"

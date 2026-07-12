@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Mail } from 'lucide-react'
 import { frontdeskApi } from '../../services/api'
 import HRMCandidateTable from './HRMCandidateTable'
 
@@ -10,9 +11,12 @@ export default function AddLetter() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Add Letter</h1>
-        <p className="text-sm text-gray-500 mt-1">Candidates with an interview scheduled — mark the outcome as Selected or Rejected</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Mail size={20} /></div>
+        <div>
+          <h1 className="page-title">Add Letter</h1>
+          <p className="page-sub">Candidates with an interview scheduled — mark the outcome as Selected or Rejected</p>
+        </div>
       </div>
 
       <HRMCandidateTable

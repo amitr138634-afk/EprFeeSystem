@@ -43,6 +43,52 @@ class ShortLeave(models.Model):
         db_table = 'short_leaves'
 
 
+class HalfDayRecord(models.Model):
+    """A student leaving school early on a given day — who picked them up,
+    when, why, and whether they returned. Class/section/student name are
+    denormalized at creation time (same convention as ShortLeave above) so
+    the list page never needs a join back to Student."""
+    TAKEN_BY_CHOICES = [
+        ('father', 'Father'), ('mother', 'Mother'),
+        ('guardian', 'Guardian'), ('other', 'Other'),
+    ]
+    RETURN_STATUS_CHOICES = [('returned', 'Returned'), ('not_returned', 'Not Returned')]
+
+    student_id = models.IntegerField()
+    admission_no = models.CharField(max_length=20)
+    student_name = models.CharField(max_length=200)
+    class_name = models.CharField(max_length=50)
+    section_name = models.CharField(max_length=10, blank=True)
+
+    taken_by = models.CharField(max_length=10, choices=TAKEN_BY_CHOICES)
+    person_name = models.CharField(max_length=200)
+    mobile = models.CharField(max_length=15)
+    relation = models.CharField(max_length=50, blank=True)  # only meaningful when taken_by='other'
+
+    leave_date = models.DateField()
+    leave_time = models.TimeField()
+    expected_return_time = models.TimeField(null=True, blank=True)
+    actual_return_time = models.TimeField(null=True, blank=True)
+    return_status = models.CharField(max_length=15, choices=RETURN_STATUS_CHOICES, default='not_returned')
+    reason = models.TextField()
+    remarks = models.TextField(blank=True)
+
+    # Webcam snapshot taken at the gate when the student is handed over.
+    photo = models.ImageField(upload_to='half_day_photos/', null=True, blank=True)
+
+    created_by = models.IntegerField(null=True, blank=True)
+    updated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'half_day_records'
+        ordering = ['-leave_date', '-created_at']
+
+    def __str__(self):
+        return f'{self.student_name} - {self.leave_date}'
+
+
 class Feedback(models.Model):
     TYPE_CHOICES = [('feedback', 'Feedback'), ('suggestion', 'Suggestion'), ('complaint', 'Complaint')]
     STATUS_CHOICES = [('open', 'Open'), ('in_progress', 'In Progress'), ('resolved', 'Resolved')]

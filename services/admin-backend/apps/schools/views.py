@@ -22,10 +22,10 @@ class SchoolListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        admin_email = data.pop('admin_email')
-        admin_password = data.pop('admin_password')
-        admin_first_name = data.pop('admin_first_name')
-        admin_last_name = data.pop('admin_last_name')
+        admin_email = data.pop('admin_email', None)
+        admin_password = data.pop('admin_password', None)
+        admin_first_name = data.pop('admin_first_name', '')
+        admin_last_name = data.pop('admin_last_name', '')
         admin_username = data.pop('admin_username', None)
 
         school_code = data['code'].lower().replace('-', '_')
@@ -45,19 +45,22 @@ class SchoolListCreateView(generics.ListCreateAPIView):
             with transaction.atomic():
                 school = School.objects.create(db_name=db_name, **data)
 
-                from apps.accounts.models import User
-                if User.objects.filter(email=admin_email).exists():
-                    raise IntegrityError(f'User with email {admin_email} already exists.')
+                # Only create an admin user if credentials were supplied.
+                # Normally users (incl. admins) are added later via Create User.
+                if admin_email and admin_password:
+                    from apps.accounts.models import User
+                    if User.objects.filter(email=admin_email).exists():
+                        raise IntegrityError(f'User with email {admin_email} already exists.')
 
-                User.objects.create_user(
-                    email=admin_email,
-                    password=admin_password,
-                    first_name=admin_first_name,
-                    last_name=admin_last_name,
-                    username=admin_username,
-                    role='school_admin',
-                    school_id=school.id,
-                )
+                    User.objects.create_user(
+                        email=admin_email,
+                        password=admin_password,
+                        first_name=admin_first_name,
+                        last_name=admin_last_name,
+                        username=admin_username,
+                        role='school_admin',
+                        school_id=school.id,
+                    )
         except IntegrityError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:

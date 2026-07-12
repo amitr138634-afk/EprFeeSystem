@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search, Plus } from 'lucide-react'
+import { Search, Plus, Users } from 'lucide-react'
 import { frontdeskApi } from '../../services/api'
 import HRMCandidateTable from './HRMCandidateTable'
 
@@ -18,9 +18,12 @@ export default function ListHRM() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">List HRM</h1>
-          <p className="text-sm text-gray-500 mt-1">All interview candidates — click a row for full detail, mark Interview status here</p>
+        <div className="flex items-center gap-3">
+          <div className="page-icon"><Users size={20} /></div>
+          <div>
+            <h1 className="page-title">List HRM</h1>
+            <p className="page-sub">All interview candidates — click a row for full detail, mark Interview status here</p>
+          </div>
         </div>
         <button onClick={() => navigate('/frontdesk/hrm/add')} className="btn-primary">
           <Plus size={16} /> Add HRM

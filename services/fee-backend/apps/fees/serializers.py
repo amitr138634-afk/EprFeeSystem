@@ -3,7 +3,8 @@ from .models import (
     FeeHead, FeeAmount, FeeStructure, DiscountHead, StudentFeeDiscount,
     FeeReceipt, FeeReceiptItem, AdditionalFee, DepositFee,
     BookSet, Book, BookSale, UniformItem, UniformSale, UniformSaleItem,
-    AdmissionQuery, FeePaid, StudentFeeDetail, StudentFeeHeadMonthDiscount
+    AdmissionQuery, FeePaid, StudentFeeDetail, StudentFeeHeadMonthDiscount,
+    DiscountCategory,
 )
 
 
@@ -32,6 +33,13 @@ class DiscountHeadSerializer(serializers.ModelSerializer):
     class Meta:
         model = DiscountHead
         fields = '__all__'
+
+
+class DiscountCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DiscountCategory
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 class StudentFeeDiscountSerializer(serializers.ModelSerializer):

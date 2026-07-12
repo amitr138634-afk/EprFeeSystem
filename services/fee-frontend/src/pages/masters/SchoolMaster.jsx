@@ -64,10 +64,10 @@ export default function SchoolMaster() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center text-indigo-600"><School size={20} /></div>
+        <div className="page-icon"><School size={20} /></div>
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">School Info</h1>
-          <p className="text-sm text-gray-500 mt-1">School details used on receipts, ID cards, and report cards</p>
+          <h1 className="page-title">School Info</h1>
+          <p className="page-sub">School details used on receipts, ID cards, and report cards</p>
         </div>
       </div>
 

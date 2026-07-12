@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search, User } from 'lucide-react'
+import { Search, User, UserPlus } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -43,9 +43,12 @@ export default function AdmissionList() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Admission List</h1>
-        <p className="text-sm text-gray-500 mt-1">Students admitted as "New" — filter by class, section, and session</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><UserPlus size={20} /></div>
+        <div>
+          <h1 className="page-title">Admission List</h1>
+          <p className="page-sub">Students admitted as "New" — filter by class, section, and session</p>
+        </div>
       </div>
 
       <div className="card p-5">

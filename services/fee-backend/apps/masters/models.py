@@ -99,6 +99,8 @@ class Student(models.Model):
     session = models.CharField(max_length=20)
     admission_date = models.DateField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    house = models.CharField(max_length=50, blank=True)  # HouseMaster.house_name, free text (no FK — same convention as class_name/section)
+    blood_group = models.CharField(max_length=10, blank=True)  # BloodGroupMaster.name
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

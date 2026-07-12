@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Search, ClipboardList } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -52,9 +52,12 @@ export default function FeeSummary() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Fee Summary</h1>
-        <p className="text-sm text-gray-500 mt-1">Student-wise fee due / paid / balance — filter by head, class, section, and admission type</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><ClipboardList size={20} /></div>
+        <div>
+          <h1 className="page-title">Fee Summary</h1>
+          <p className="page-sub">Student-wise fee due / paid / balance — filter by head, class, section, and admission type</p>
+        </div>
       </div>
 
       <div className="card p-5">

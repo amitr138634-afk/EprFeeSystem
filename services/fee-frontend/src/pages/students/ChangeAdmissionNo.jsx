@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Search, ArrowRight, RefreshCw, User } from 'lucide-react'
+import { Search, ArrowRight, RefreshCw, User, Fingerprint } from 'lucide-react'
 import { feeApi } from '../../services/api'
 
 export default function ChangeAdmissionNo() {
@@ -47,9 +47,12 @@ export default function ChangeAdmissionNo() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Change Admission No.</h1>
-        <p className="text-sm text-gray-500 mt-1">Look up a student by their current admission number, then assign a new one</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Fingerprint size={20} /></div>
+        <div>
+          <h1 className="page-title">Change Admission No.</h1>
+          <p className="page-sub">Look up a student by their current admission number, then assign a new one</p>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="card p-6 space-y-5">

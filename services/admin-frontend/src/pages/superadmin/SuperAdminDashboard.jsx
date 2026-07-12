@@ -61,10 +61,10 @@ export default function SuperAdminDashboard() {
         </div>
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate('/admins/create')}
+            onClick={() => navigate('/users/create')}
             className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors shadow-sm"
           >
-            <Plus size={15} /> Add Admin
+            <Plus size={15} /> Create User
           </button>
           <button
             onClick={() => navigate('/schools/create')}
@@ -80,7 +80,7 @@ export default function SuperAdminDashboard() {
         <StatCard icon={Building2}   label="Total Schools"   value={schools.length} sub={`${active} active`}       color="blue"   onClick={() => navigate('/schools')} />
         <StatCard icon={CheckCircle2} label="Active Schools"  value={active}         sub="Currently running"        color="green"  onClick={() => navigate('/schools')} />
         <StatCard icon={XCircle}      label="Inactive Schools" value={inactive}       sub="Deactivated"             color="orange" onClick={() => navigate('/schools')} />
-        <StatCard icon={Users}        label="School Admins"   value={admins.length}  sub="Across all schools"       color="purple" onClick={() => navigate('/admins')} />
+        <StatCard icon={Users}        label="School Admins"   value={admins.length}  sub="Across all schools"       color="purple" onClick={() => navigate('/users')} />
       </div>
 
       {/* Recent schools + Quick actions */}
@@ -138,9 +138,9 @@ export default function SuperAdminDashboard() {
             <div className="space-y-2.5">
               {[
                 { label: 'Register New School', to: '/schools/create', color: 'bg-blue-600 hover:bg-blue-700', icon: Building2 },
-                { label: 'Add School Admin',    to: '/admins/create',  color: 'bg-violet-600 hover:bg-violet-700', icon: Users },
+                { label: 'Create User',         to: '/users/create',   color: 'bg-violet-600 hover:bg-violet-700', icon: Users },
                 { label: 'View All Schools',    to: '/schools',        color: 'bg-slate-700 hover:bg-slate-800', icon: ShieldCheck },
-                { label: 'View All Admins',     to: '/admins',         color: 'bg-teal-600 hover:bg-teal-700', icon: Users },
+                { label: 'View All Users',      to: '/users',          color: 'bg-teal-600 hover:bg-teal-700', icon: Users },
               ].map(a => (
                 <button
                   key={a.label}
@@ -157,7 +157,7 @@ export default function SuperAdminDashboard() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-semibold text-gray-900">Recent Admins</h2>
-              <button onClick={() => navigate('/admins')} className="text-xs text-blue-600 hover:underline font-medium flex items-center gap-1">
+              <button onClick={() => navigate('/users')} className="text-xs text-blue-600 hover:underline font-medium flex items-center gap-1">
                 All <ArrowRight size={12} />
               </button>
             </div>

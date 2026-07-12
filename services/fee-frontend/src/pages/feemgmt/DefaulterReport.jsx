@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { CalendarX2 } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -48,9 +49,12 @@ export default function DefaulterReport() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Defaulter Report</h1>
-        <p className="text-sm text-gray-500 mt-1">Students who haven't fully paid for the selected period — filter by month range, class, and section</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon bg-red-600 shadow-red-600/30"><CalendarX2 size={20} /></div>
+        <div>
+          <h1 className="page-title">Defaulter Report</h1>
+          <p className="page-sub">Students who haven't fully paid for the selected period — filter by month range, class, and section</p>
+        </div>
       </div>
 
       <div className="card p-5">

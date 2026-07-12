@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { Bus } from 'lucide-react'
 import { transportApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -10,7 +11,7 @@ const listOf = (r) => r.data.results || r.data
  * Bus/Route/Stop filters (each toggled per page) plus Class/Section filters
  * that apply on every variant. Powers Using Transport, Bus-wise List,
  * Route-wise List, and Stop-wise List — same data, different filter focus. */
-export default function TransportUsageReport({ title, subtitle, showVehicleFilter, showRouteFilter, showStopFilter }) {
+export default function TransportUsageReport({ title, subtitle, showVehicleFilter, showRouteFilter, showStopFilter, icon: Icon = Bus }) {
   const navigate = useNavigate()
   const [vehicleId, setVehicleId] = useState('')
   const [routeId, setRouteId] = useState('')
@@ -60,9 +61,12 @@ export default function TransportUsageReport({ title, subtitle, showVehicleFilte
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">{title}</h1>
-        <p className="text-sm text-gray-500 mt-1">{subtitle}</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Icon size={20} /></div>
+        <div>
+          <h1 className="page-title">{title}</h1>
+          <p className="page-sub">{subtitle}</p>
+        </div>
       </div>
 
       <div className="card p-5">

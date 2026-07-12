@@ -10,10 +10,13 @@ class SchoolSerializer(serializers.ModelSerializer):
 
 
 class SchoolCreateSerializer(serializers.ModelSerializer):
-    admin_email = serializers.EmailField(write_only=True)
-    admin_password = serializers.CharField(write_only=True, min_length=8)
-    admin_first_name = serializers.CharField(write_only=True)
-    admin_last_name = serializers.CharField(write_only=True)
+    # Admin credentials are OPTIONAL — schools are created on their own and
+    # users (including admins) are added separately via Create User. Kept here
+    # only for backward compatibility if a caller still sends them.
+    admin_email = serializers.EmailField(write_only=True, required=False, allow_blank=True)
+    admin_password = serializers.CharField(write_only=True, min_length=8, required=False, allow_blank=True)
+    admin_first_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    admin_last_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     admin_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:

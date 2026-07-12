@@ -61,6 +61,7 @@ export const authApi = {
   listSessions:  () => api.get('/auth/sessions/'),
   changeSession: (data) => api.post('/auth/change-session/', data),
   getSchoolCode: (data) => api.post('/auth/get-school-code/', data, { skipAuth: true }),
+  myMenus:       () => api.get('/auth/menus/'),
 }
 
 export const feeApi = {
@@ -98,9 +99,18 @@ export const feeApi = {
   dailyReport:        (params) => api.get('/fees/reports/daily/', { params }),
   monthlyReport:      (params) => api.get('/fees/reports/monthly/', { params }),
   classwiseReport:    (params) => api.get('/fees/reports/classwise/', { params }),
+  headwiseReport:     (params) => api.get('/fees/reports/headwise/', { params }),
   defaulters:         (params) => api.get('/fees/defaulters/', { params }),
   periodDefaulters:   (params) => api.get('/fees/defaulters/period/', { params }),
+  billStudents:       (params) => api.get('/fees/bill/students/', { params }),
   feeDashboard:       (params) => api.get('/fees/dashboard/', { params }),
+  activityLog:        (params) => api.get('/fees/activity-log/', { params }),
+  /* Discount Categories (Configure Discount Heads) */
+  discountCategories:       (params) => api.get('/fees/discounts/categories/', { params }),
+  createDiscountCategory:   (data) => api.post('/fees/discounts/categories/', data),
+  updateDiscountCategory:   (id, data) => api.patch(`/fees/discounts/categories/${id}/`, data),
+  deleteDiscountCategory:   (id) => api.delete(`/fees/discounts/categories/${id}/`),
+  previewDiscountCategory:  (id, studentId) => api.get(`/fees/discounts/categories/${id}/preview/`, { params: { student_id: studentId } }),
   /* Books */
   bookSets:           (params) => api.get('/fees/books/sets/', { params }),
   createBookSet:      (data) => api.post('/fees/books/sets/', data),
@@ -144,9 +154,14 @@ export const feeApi = {
   searchStudentsByName: (params) => api.get('/fees/students/search-by-name/', { params }),
   classwiseStrength:  (params) => api.get('/fees/students/strength/', { params }),
   studentListReport:  (params) => api.get('/fees/students/list/', { params }),
+  studentIdCardList:    (params) => api.get('/fees/students/id-card/', { params }),
+  studentDynamicReport: (params) => api.get('/fees/students/dynamic-report/', { params }),
+  studentDynamicUpdate: (id, data) => api.patch(`/fees/students/dynamic-report/${id}/`, data),
   getStudentsByClass: (className) => api.get(`/fees/students/by-class/?class_name=${className}`),
   promoteClassStudents: (params) => api.get('/fees/students/promote-class/', { params }),
   cloneClassStudents:   (data) => api.post('/fees/students/promote-class/', data),
+  getSectionStudents:   (params) => api.get('/fees/students/change-section/', { params }),
+  changeSection:        (data)   => api.post('/fees/students/change-section/', data),
   getStudentProfile:  (studentId) => api.get(`/fees/students/${studentId}/profile/`),
   payStudentFee:      (studentId, data) => api.post(`/fees/students/${studentId}/pay/`, data),
   getClasses:         () => api.get('/masters/classes/'),
@@ -239,6 +254,15 @@ export const transportApi = {
   createVehicle:        (data) => api.post('/transport/vehicles/', data),
   updateVehicle:        (id, data) => api.patch(`/transport/vehicles/${id}/`, data),
   deleteVehicle:        (id) => api.delete(`/transport/vehicles/${id}/`),
+  /* Vehicle Company (Make) & Model Master */
+  vehicleMakes:         () => api.get('/transport/makes/'),
+  createVehicleMake:    (data) => api.post('/transport/makes/', data),
+  updateVehicleMake:    (id, data) => api.patch(`/transport/makes/${id}/`, data),
+  deleteVehicleMake:    (id) => api.delete(`/transport/makes/${id}/`),
+  vehicleModels:        (params) => api.get('/transport/models/', { params }),
+  createVehicleModel:   (data) => api.post('/transport/models/', data),
+  updateVehicleModel:   (id, data) => api.patch(`/transport/models/${id}/`, data),
+  deleteVehicleModel:   (id) => api.delete(`/transport/models/${id}/`),
   routes:               () => api.get('/transport/routes/'),
   createRoute:          (data) => api.post('/transport/routes/', data),
   updateRoute:          (id, data) => api.patch(`/transport/routes/${id}/`, data),
@@ -305,4 +329,10 @@ export const frontdeskApi = {
   addHrmCandidate:        (formData) => api.post('/frontdesk/hrm-candidates/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   updateHrmCandidate:     (id, data) => api.patch(`/frontdesk/hrm-candidates/${id}/`, data),
   deleteHrmCandidate:     (id) => api.delete(`/frontdesk/hrm-candidates/${id}/`),
+  /* Half Day */
+  halfDayRecords:         (params) => api.get('/frontdesk/half-day/', { params }),
+  getHalfDayRecord:       (id) => api.get(`/frontdesk/half-day/${id}/`),
+  addHalfDayRecord:       (data) => api.post('/frontdesk/half-day/', data),
+  updateHalfDayRecord:    (id, data) => api.patch(`/frontdesk/half-day/${id}/`, data),
+  deleteHalfDayRecord:    (id) => api.delete(`/frontdesk/half-day/${id}/`),
 }

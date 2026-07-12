@@ -39,8 +39,18 @@ class StaffSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Staff
-        fields = '__all__'
+        fields = '__all__'  # username + password are plain fields (no hashing for now)
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def validate_username(self, value):
+        value = (value or '').strip()
+        if value:
+            qs = Staff.objects.filter(username=value)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError('Username already in use by another staff.')
+        return value
 
 
 class StaffListSerializer(serializers.ModelSerializer):

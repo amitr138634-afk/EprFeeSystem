@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Save, Plus, Trash2, Percent } from 'lucide-react'
+import { ArrowLeft, Save, Plus, Trash2, Percent, Tag } from 'lucide-react'
 import { feeApi } from '../../services/api'
+
+const listOf = (r) => r.data.results || r.data
 
 const MONTHS = [
   { v: 'apr', l: 'April' }, { v: 'may', l: 'May' }, { v: 'jun', l: 'June' }, { v: 'jul', l: 'July' },
@@ -58,6 +60,34 @@ export default function ApplyDiscountPage() {
     setRows(prev => [...prev, { key: rowKeySeq++, head_number: student.fee_structure[0]?.head_number, month: '', discount_amount: '', remarks: '' }])
 
   const removeRow = (key) => setRows(prev => prev.filter(r => r.key !== key))
+
+  const [categoryId, setCategoryId] = useState('')
+  const { data: categories = [] } = useQuery({
+    queryKey: ['discount-categories-active'],
+    queryFn: () => feeApi.discountCategories().then(listOf).then(list => list.filter(c => c.status)),
+  })
+
+  const previewMutation = useMutation({
+    mutationFn: (catId) => feeApi.previewDiscountCategory(catId, studentId),
+    onSuccess: (res) => {
+      const { rows: previewRows, category_name } = res.data
+      if (previewRows.length === 0) {
+        toast.error('This category has no applicable discount for this student\'s fee structure')
+        return
+      }
+      setRows(previewRows.map(r => ({
+        key: rowKeySeq++, head_number: r.head_number, month: r.month,
+        discount_amount: r.discount_amount, remarks: category_name,
+      })))
+      toast.success(`Loaded ${previewRows.length} discount row(s) from "${category_name}" — review and save`)
+    },
+    onError: () => toast.error('Failed to load category discount'),
+  })
+
+  const applyCategory = (id) => {
+    setCategoryId(id)
+    if (id) previewMutation.mutate(id)
+  }
 
   const saveMutation = useMutation({
     mutationFn: (discounts) => feeApi.saveMonthlyDiscounts(studentId, discounts),
@@ -121,6 +151,17 @@ export default function ApplyDiscountPage() {
             <h1 className="text-xl font-bold text-gray-900">Apply Discount</h1>
             <p className="text-sm text-gray-500">{student.student_name} - {student.admission_no}</p>
           </div>
+        </div>
+
+        <div className="mb-5 p-4 rounded-xl bg-green-50/60 border border-green-100">
+          <label className="form-label flex items-center gap-1.5"><Tag size={12} /> Apply from a Discount Category</label>
+          <div className="flex gap-3 max-w-md">
+            <select className="form-select" value={categoryId} onChange={e => applyCategory(e.target.value)}>
+              <option value="">Select Category (optional)</option>
+              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <p className="text-xs text-gray-400 mt-1.5">Selecting a category auto-fills the rows below from its per-head rule — review before saving.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">

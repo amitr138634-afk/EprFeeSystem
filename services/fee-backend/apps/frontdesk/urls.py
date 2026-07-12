@@ -16,4 +16,6 @@ urlpatterns = [
     path('hrm-candidates/', views.HRMCandidateListCreateView.as_view(), name='hrm-candidate-list'),
     path('hrm-candidates/<int:pk>/', views.HRMCandidateDetailView.as_view(), name='hrm-candidate-detail'),
     path('enquiry-dashboard/', views.EnquiryDashboardView.as_view(), name='enquiry-dashboard'),
+    path('half-day/', views.HalfDayRecordListCreateView.as_view(), name='half-day-list'),
+    path('half-day/<int:pk>/', views.HalfDayRecordDetailView.as_view(), name='half-day-detail'),
 ]

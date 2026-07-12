@@ -56,9 +56,12 @@ export default function DemoteStudent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Demote Student</h1>
-        <p className="text-sm text-gray-500 mt-1">Move a promoted class/section back to a lower class/section</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon bg-amber-600 shadow-amber-600/30"><ArrowDownCircle size={20} /></div>
+        <div>
+          <h1 className="page-title">Demote Student</h1>
+          <p className="page-sub">Move a promoted class/section back to a lower class/section</p>
+        </div>
       </div>
 
       <div className="card p-5 space-y-4">

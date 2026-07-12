@@ -2,35 +2,73 @@ from django.db import models
 
 
 class VehicleMake(models.Model):
+    """Vehicle Company Master — e.g. Tata, Ashok Leyland."""
     name = models.CharField(max_length=100)
+    status = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'vehicle_makes'
 
+    def __str__(self):
+        return self.name
+
 
 class VehicleModel(models.Model):
+    """Vehicle Model Master — a model belongs to one Company (VehicleMake)."""
     name = models.CharField(max_length=100)
     make = models.ForeignKey(VehicleMake, on_delete=models.CASCADE, related_name='models')
+    description = models.CharField(max_length=200, blank=True)
+    status = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'vehicle_models'
 
+    def __str__(self):
+        return f'{self.make.name} {self.name}'
+
 
 class Vehicle(models.Model):
+    """Vehicle Master — full fleet record: registration, certificates
+    (fitness/insurance/pollution/permit) with expiry tracking, and
+    driver/conductor/GPS details."""
     STATUS_CHOICES = [('active', 'Active'), ('inactive', 'Inactive'), ('maintenance', 'In Maintenance')]
+    TYPE_CHOICES = [('bus', 'Bus'), ('van', 'Van'), ('car', 'Car'), ('other', 'Others')]
+    FUEL_CHOICES = [('diesel', 'Diesel'), ('petrol', 'Petrol'), ('cng', 'CNG'), ('electric', 'Electric')]
 
     bus_no = models.CharField(max_length=20)
+    vehicle_name = models.CharField(max_length=100, blank=True)
+    vehicle_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='bus')
     registration_no = models.CharField(max_length=20)
-    vehicle_make = models.ForeignKey(VehicleMake, on_delete=models.SET_NULL, null=True)
-    vehicle_model = models.ForeignKey(VehicleModel, on_delete=models.SET_NULL, null=True)
+    vehicle_make = models.ForeignKey(VehicleMake, on_delete=models.SET_NULL, null=True, blank=True)
+    vehicle_model = models.ForeignKey(VehicleModel, on_delete=models.SET_NULL, null=True, blank=True)
+    chassis_number = models.CharField(max_length=50, blank=True)
+    engine_number = models.CharField(max_length=50, blank=True)
+    fuel_type = models.CharField(max_length=10, choices=FUEL_CHOICES, default='diesel')
     capacity = models.IntegerField(default=40)
+    manufacturing_year = models.CharField(max_length=4, blank=True)
+    purchase_date = models.DateField(null=True, blank=True)
+
+    insurance_number = models.CharField(max_length=50, blank=True)
+    insurance_expiry = models.DateField(null=True, blank=True)
+    fitness_certificate_number = models.CharField(max_length=50, blank=True)
+    fitness_expiry = models.DateField(null=True, blank=True)
+    pollution_certificate_number = models.CharField(max_length=50, blank=True)
+    pollution_expiry = models.DateField(null=True, blank=True)
+    permit_number = models.CharField(max_length=50, blank=True)
+    permit_expiry = models.DateField(null=True, blank=True)
+
     driver_name = models.CharField(max_length=100)
     driver_phone = models.CharField(max_length=15)
+    driver_license_number = models.CharField(max_length=50, blank=True)
+    driver_license_expiry = models.DateField(null=True, blank=True)
     conductor_name = models.CharField(max_length=100, blank=True)
     conductor_phone = models.CharField(max_length=15, blank=True)
-    fitness_expiry = models.DateField(null=True, blank=True)
-    insurance_expiry = models.DateField(null=True, blank=True)
+
+    gps_available = models.BooleanField(default=False)
+    gps_device_number = models.CharField(max_length=50, blank=True)
+
     status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='active')
+    remarks = models.TextField(blank=True)
     # Session-scoped (like ClassMaster/FeeHead) so each year's fleet/route
     # setup can be reviewed and cloned forward via Promote Student.
     session = models.CharField(max_length=20, blank=True)

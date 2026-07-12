@@ -67,6 +67,31 @@ export const authApi = {
   updateSchoolAdmin: (id, data) => api.patch(`/auth/school-admins/${id}/`, data),
   deleteSchoolAdmin: (id) => api.delete(`/auth/school-admins/${id}/`),
   resetAdminPassword:(id, new_password) => api.post(`/auth/school-admins/${id}/reset-password/`, { new_password }),
+  // RBAC user management (Super Admin)
+  myMenus:           () => api.get('/auth/menus/'),
+  listUsers:         (params) => api.get('/auth/users/', { params }),
+  createUser:        (data) => api.post('/auth/users/create/', data),
+  listUsersRbac:     () => api.get('/auth/users/rbac-list/'),
+  getUser:           (id) => api.get(`/auth/users/${id}/manage/`),
+  updateUser:        (id, data) => api.patch(`/auth/users/${id}/manage/`, data),
+  toggleUserActive:  (id) => api.post(`/auth/users/${id}/toggle-active/`),
+}
+
+export const rbacApi = {
+  // Central — menus, roles, role→menu grid (Super Admin)
+  menus:           (params) => api.get('/rbac/menus/', { params }),
+  menuTree:        (params) => api.get('/rbac/menus/tree/', { params }),
+  roles:           (params) => api.get('/rbac/roles/', { params }),
+  createRole:      (data) => api.post('/rbac/roles/', data),
+  updateRole:      (id, data) => api.patch(`/rbac/roles/${id}/`, data),
+  deleteRole:      (id) => api.delete(`/rbac/roles/${id}/`),
+  roleGrid:        (params) => api.get('/rbac/roles/grid/', { params }),
+  toggleRoleMenu:  (data) => api.put('/rbac/roles/grid/', data),
+  // Tenant — per-school active menus + per-user overrides
+  schoolActiveMenus:    (params) => api.get('/rbac-tenant/school-active-menus/', { params }),
+  saveSchoolActiveMenus:(data) => api.put('/rbac-tenant/school-active-menus/', data),
+  userMenuOverrides:    (userId, params) => api.get(`/rbac-tenant/users/${userId}/menu-overrides/`, { params }),
+  setUserMenuOverride:  (userId, data) => api.put(`/rbac-tenant/users/${userId}/menu-overrides/`, data),
 }
 
 export const schoolApi = {
@@ -246,6 +271,70 @@ export const academicsApi = {
   updateSignature:       (id, formData) => api.patch(`/academics/signatures/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   deleteSignature:       (id) => api.delete(`/academics/signatures/${id}/`),
   classTeacherLookup:    (params) => api.get('/academics/signatures/class-teacher-lookup/', { params }),
+}
+
+// Library masters share a uniform REST shape; one factory keeps them DRY.
+const libMaster = (path) => ({
+  list:   (params) => api.get(`/library/${path}/`, { params }),
+  create: (data) => api.post(`/library/${path}/`, data),
+  update: (id, data) => api.patch(`/library/${path}/${id}/`, data),
+  remove: (id) => api.delete(`/library/${path}/${id}/`),
+})
+
+export const libraryApi = {
+  authors:    libMaster('authors'),
+  publishers: libMaster('publishers'),
+  categories: libMaster('categories'),
+  languages:  libMaster('languages'),
+  racks:      libMaster('racks'),
+
+  // Catalog
+  books:        (params) => api.get('/library/books/', { params }),
+  createBook:   (data) => api.post('/library/books/', data),
+  updateBook:   (id, data) => api.patch(`/library/books/${id}/`, data),
+  deleteBook:   (id) => api.delete(`/library/books/${id}/`),
+  copies:       (params) => api.get('/library/copies/', { params }),
+  createCopy:   (data) => api.post('/library/copies/', data),
+  updateCopy:   (id, data) => api.patch(`/library/copies/${id}/`, data),
+  deleteCopy:   (id) => api.delete(`/library/copies/${id}/`),
+
+  // Members
+  members:       (params) => api.get('/library/members/', { params }),
+  createMember:  (data) => api.post('/library/members/', data),
+  updateMember:  (id, data) => api.patch(`/library/members/${id}/`, data),
+  deleteMember:  (id) => api.delete(`/library/members/${id}/`),
+  memberSearch:  (params) => api.get('/library/member-search/', { params }),
+
+  // Policy
+  policies:      () => api.get('/library/policies/'),
+  createPolicy:  (data) => api.post('/library/policies/', data),
+  updatePolicy:  (id, data) => api.patch(`/library/policies/${id}/`, data),
+
+  // Circulation
+  issues:     (params) => api.get('/library/issues/', { params }),
+  issueBook:  (data) => api.post('/library/issue/', data),
+  returnBook: (data) => api.post('/library/return/', data),
+  renewBook:  (data) => api.post('/library/renew/', data),
+  markLost:   (data) => api.post('/library/mark-lost/', data),
+
+  // Fines
+  fines:      (params) => api.get('/library/fines/', { params }),
+  payFine:    (id, data) => api.post(`/library/fines/${id}/pay/`, data),
+  waiveFine:  (id, data) => api.post(`/library/fines/${id}/waive/`, data),
+
+  // Reservations
+  reservations:       (params) => api.get('/library/reservations/', { params }),
+  createReservation:  (data) => api.post('/library/reservations/', data),
+  updateReservation:  (id, data) => api.patch(`/library/reservations/${id}/`, data),
+  deleteReservation:  (id) => api.delete(`/library/reservations/${id}/`),
+
+  // E-Books
+  ebooks:       (params) => api.get('/library/ebooks/', { params }),
+  createEbook:  (formData) => api.post('/library/ebooks/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteEbook:  (id) => api.delete(`/library/ebooks/${id}/`),
+
+  // Reports
+  report: (params) => api.get('/library/reports/', { params }),
 }
 
 export const adminApi = {

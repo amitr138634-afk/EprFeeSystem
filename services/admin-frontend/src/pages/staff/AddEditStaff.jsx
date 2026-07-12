@@ -57,6 +57,9 @@ export default function AddEditStaff() {
     status: 'active',
     qualification: '',
     experience_years: 0,
+    // Teacher-app login
+    username: '',
+    password: '',
   })
 
   const [files, setFiles] = useState({
@@ -150,6 +153,8 @@ export default function AddEditStaff() {
         status: staffData.status || 'active',
         qualification: staffData.qualification || '',
         experience_years: staffData.experience_years || 0,
+        username: staffData.username || '',
+        password: staffData.password || '',
       })
     }
   }, [staffData])
@@ -516,6 +521,21 @@ export default function AddEditStaff() {
                 <div>
                   <label className="form-label">Experience (Years)</label>
                   <input type="number" name="experience_years" value={form.experience_years} onChange={handleChange} className="form-input" min="0" />
+                </div>
+              </div>
+
+              {/* Teacher-app login credentials */}
+              <div className="mt-2 pt-4 border-t border-gray-100">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3">Teacher App Login</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="form-label">Username</label>
+                    <input name="username" value={form.username} onChange={handleChange} className="form-input" placeholder="login id for teacher app" autoComplete="off" />
+                  </div>
+                  <div>
+                    <label className="form-label">Password</label>
+                    <input name="password" value={form.password} onChange={handleChange} className="form-input" placeholder="login password" autoComplete="new-password" />
+                  </div>
                 </div>
               </div>
             </div>

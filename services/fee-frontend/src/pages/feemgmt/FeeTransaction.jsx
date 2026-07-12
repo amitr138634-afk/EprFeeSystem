@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search } from 'lucide-react'
+import { Search, History } from 'lucide-react'
 import { feeApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -29,9 +29,12 @@ export default function FeeTransaction() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Daily Transaction Report</h1>
-        <p className="text-sm text-gray-500 mt-1">All fee transactions between a date range — filter by payment mode and fee type</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><History size={20} /></div>
+        <div>
+          <h1 className="page-title">Daily Transaction Report</h1>
+          <p className="page-sub">All fee transactions between a date range — filter by payment mode and fee type</p>
+        </div>
       </div>
 
       <div className="card p-5">

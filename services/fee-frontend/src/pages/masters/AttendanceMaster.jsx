@@ -1,9 +1,11 @@
+import { CalendarCheck } from 'lucide-react'
 import SimpleLabelMaster from './SimpleLabelMaster'
 import { masterApi } from '../../services/api'
 
 export default function AttendanceMaster() {
   return (
     <SimpleLabelMaster
+      icon={CalendarCheck}
       title="Attendance Master"
       subtitle="Attendance status options (Present, Absent, Leave, etc.) used in attendance registers"
       fieldName="status_name"

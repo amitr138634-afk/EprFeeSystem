@@ -3,7 +3,9 @@ from . import views
 
 urlpatterns = [
     path('makes/', views.VehicleMakeListCreateView.as_view(), name='vehicle-make-list'),
+    path('makes/<int:pk>/', views.VehicleMakeDetailView.as_view(), name='vehicle-make-detail'),
     path('models/', views.VehicleModelListCreateView.as_view(), name='vehicle-model-list'),
+    path('models/<int:pk>/', views.VehicleModelDetailView.as_view(), name='vehicle-model-detail'),
     path('vehicles/', views.VehicleListCreateView.as_view(), name='vehicle-list'),
     path('vehicles/<int:pk>/', views.VehicleDetailView.as_view(), name='vehicle-detail'),
     path('routes/', views.RouteListCreateView.as_view(), name='route-list'),

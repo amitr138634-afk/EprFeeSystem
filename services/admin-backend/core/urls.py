@@ -24,9 +24,12 @@ urlpatterns = [
 
     path('api/auth/', include('apps.accounts.urls')),
     path('api/schools/', include('apps.schools.urls')),
+    path('api/rbac/', include('apps.rbac.urls')),
+    path('api/rbac-tenant/', include('apps.rbac_tenant.urls')),
     path('api/students/', include('apps.students.urls')),
     path('api/staff/', include('apps.staff.urls')),
     path('api/attendance/', include('apps.attendance.urls')),
     path('api/timetable/', include('apps.timetable.urls')),
     path('api/academics/', include('apps.academics.urls')),
+    path('api/library/', include('apps.library.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

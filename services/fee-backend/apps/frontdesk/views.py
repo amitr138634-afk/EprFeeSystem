@@ -1,10 +1,12 @@
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate
+from django.db.models import Q
+from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate, HalfDayRecord
 from .serializers import (
     VisitorSerializer, ShortLeaveSerializer, FeedbackSerializer,
-    AuthorisedPersonSerializer, HRMLetterSerializer, HRMCandidateSerializer
+    AuthorisedPersonSerializer, HRMLetterSerializer, HRMCandidateSerializer,
+    HalfDayRecordSerializer,
 )
 from utils.permissions import IsSchoolStaff, IsSchoolAdmin
 
@@ -146,6 +148,68 @@ class ShortLeaveDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ShortLeaveSerializer
     permission_classes = [IsSchoolStaff]
     queryset = ShortLeave.objects.all()
+
+
+class HalfDayRecordListCreateView(generics.ListCreateAPIView):
+    """Half Day List / Add Half Day. Filters: date range, class, section,
+    student name / admission no search, taken_by, return_status."""
+    serializer_class = HalfDayRecordSerializer
+    permission_classes = [IsSchoolStaff]
+
+    def get_queryset(self):
+        qs = HalfDayRecord.objects.all()
+        params = self.request.query_params
+        if params.get('from_date') and params.get('to_date'):
+            qs = qs.filter(leave_date__range=[params['from_date'], params['to_date']])
+        elif params.get('date'):
+            qs = qs.filter(leave_date=params['date'])
+        if params.get('class_name'):
+            qs = qs.filter(class_name=params['class_name'])
+        if params.get('section_name'):
+            qs = qs.filter(section_name=params['section_name'])
+        if params.get('taken_by'):
+            qs = qs.filter(taken_by=params['taken_by'])
+        if params.get('return_status'):
+            qs = qs.filter(return_status=params['return_status'])
+        if params.get('admission_no'):
+            qs = qs.filter(admission_no__icontains=params['admission_no'])
+        if params.get('search'):
+            q = params['search']
+            qs = qs.filter(Q(student_name__icontains=q) | Q(admission_no__icontains=q))
+        return qs
+
+    def perform_create(self, serializer):
+        instance = serializer.save(created_by=self.request.user.id)
+        from utils.activity import log_activity
+        log_activity(
+            self.request, action='create', module='Frontdesk', sub_module='Half Day',
+            description=f"Half day recorded for {instance.student_name} ({instance.admission_no}) on {instance.leave_date}",
+            record_id=instance.id, record_name=instance.student_name,
+        )
+
+
+class HalfDayRecordDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = HalfDayRecordSerializer
+    permission_classes = [IsSchoolStaff]
+    queryset = HalfDayRecord.objects.all()
+
+    def perform_update(self, serializer):
+        instance = serializer.save(updated_by=self.request.user.id)
+        from utils.activity import log_activity
+        log_activity(
+            self.request, action='update', module='Frontdesk', sub_module='Half Day',
+            description=f"Half day record updated for {instance.student_name} ({instance.admission_no})",
+            record_id=instance.id, record_name=instance.student_name,
+        )
+
+    def perform_destroy(self, instance):
+        from utils.activity import log_activity
+        log_activity(
+            self.request, action='delete', module='Frontdesk', sub_module='Half Day',
+            description=f"Half day record deleted for {instance.student_name} ({instance.admission_no}) on {instance.leave_date}",
+            record_id=instance.id, record_name=instance.student_name,
+        )
+        instance.delete()
 
 
 class EnquiryDashboardView(APIView):

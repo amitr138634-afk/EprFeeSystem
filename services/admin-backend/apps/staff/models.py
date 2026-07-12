@@ -100,6 +100,10 @@ class Staff(models.Model):
     qualification = models.CharField(max_length=200, blank=True)
     experience_years = models.IntegerField(default=0)
 
+    # Teacher-app login credentials (stored as plain text for now, per requirement).
+    username = models.CharField(max_length=50, blank=True)
+    password = models.CharField(max_length=128, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

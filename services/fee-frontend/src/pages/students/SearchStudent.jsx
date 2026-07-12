@@ -24,9 +24,12 @@ export default function SearchStudent() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Search Student</h1>
-        <p className="text-sm text-gray-500 mt-1">Search by student name or admission no., then click a result to open their profile</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Search size={20} /></div>
+        <div>
+          <h1 className="page-title">Search Student</h1>
+          <p className="page-sub">Search by student name or admission no., then click a result to open their profile</p>
+        </div>
       </div>
 
       <div className="relative">

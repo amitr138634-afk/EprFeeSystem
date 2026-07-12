@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
-import { Save, ChevronRight } from 'lucide-react'
+import { Save, ChevronRight, Calculator } from 'lucide-react'
 
 const MONTHS = ['april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'january', 'february', 'march']
 const MONTH_LABELS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar']
@@ -140,13 +140,15 @@ export default function DefineFeeAmount() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Define Fee Amount</h1>
-        <p className="text-sm text-gray-500 mt-1">Set fee amounts for each class</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Calculator size={20} /></div>
+        <div>
+          <h1 className="page-title">Define Fee Amount</h1>
+          <p className="page-sub">Set fee amounts for each class</p>
+        </div>
       </div>
 
-      {/* Filter Form */}
-      <div className="card p-6">
+      <div className="card p-5">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
@@ -154,7 +156,7 @@ export default function DefineFeeAmount() {
               <select
                 value={filters.class_id}
                 onChange={(e) => setFilters({ ...filters, class_id: e.target.value })}
-                className="form-input"
+                className="form-select"
                 required
               >
                 <option value="">-- Select Class --</option>
@@ -169,7 +171,7 @@ export default function DefineFeeAmount() {
               <select
                 value={filters.type}
                 onChange={(e) => setFilters({ ...filters, type: e.target.value })}
-                className="form-input"
+                className="form-select"
                 required
               >
                 <option value="">-- Select Type --</option>
@@ -191,47 +193,39 @@ export default function DefineFeeAmount() {
             </div>
           </div>
 
-          <button type="submit" className="btn-primary flex items-center gap-2">
-            Submit <ChevronRight size={18} />
-          </button>
+          <button type="submit" className="btn-primary">Submit <ChevronRight size={16} /></button>
         </form>
       </div>
 
-      {/* Fee Amount Table */}
       {showTable && feeAmounts.length > 0 && (
-        <div className="card">
-          <div className="p-6 border-b flex justify-between items-center">
-            <h2 className="text-lg font-semibold text-gray-700">Fee Structure</h2>
-            <button
-              onClick={handleSave}
-              disabled={bulkUpdateMutation.isPending}
-              className="btn-primary flex items-center gap-2"
-            >
-              <Save size={18} />
-              {bulkUpdateMutation.isPending ? 'Saving...' : 'Save All'}
+        <div className="table-container">
+          <div className="px-5 py-4 border-b border-gray-100 flex justify-between items-center">
+            <h2 className="section-title mb-0">Fee Structure</h2>
+            <button onClick={handleSave} disabled={bulkUpdateMutation.isPending} className="btn-primary btn-sm">
+              <Save size={14} /> {bulkUpdateMutation.isPending ? 'Saving...' : 'Save All'}
             </button>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b sticky top-0">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th className="table-header text-left px-4 py-3 w-48">Fee Head</th>
-                  <th className="table-header text-center px-4 py-3 w-32">Frequency</th>
+                  <th className="w-48">Fee Head</th>
+                  <th className="text-center w-32">Frequency</th>
                   {MONTH_LABELS.map((month, idx) => (
-                    <th key={idx} className="table-header text-center px-2 py-3 w-24">{month}</th>
+                    <th key={idx} className="text-center w-24">{month}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {feeAmounts.map((item, index) => (
-                  <tr key={index} className="border-b hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium text-gray-800">{item.head_name}</td>
-                    <td className="px-4 py-3">
+                  <tr key={index}>
+                    <td className="font-medium text-gray-900">{item.head_name}</td>
+                    <td>
                       <select
                         value={item.frequency}
                         onChange={(e) => handleAmountChange(index, 'frequency', e.target.value)}
-                        className="form-input text-xs py-1 px-2"
+                        className="form-select text-xs py-1.5"
                       >
                         <option value="one_time">One Time</option>
                         <option value="monthly">Monthly</option>
@@ -240,14 +234,14 @@ export default function DefineFeeAmount() {
                       </select>
                     </td>
                     {MONTHS.map((month) => (
-                      <td key={month} className="px-2 py-3">
+                      <td key={month}>
                         <input
                           type="number"
                           min="0"
                           step="0.01"
                           value={item[month]}
                           onChange={(e) => handleAmountChange(index, month, parseFloat(e.target.value) || 0)}
-                          className="form-input text-xs py-1 px-2 text-right w-full"
+                          className="form-input text-xs py-1.5 text-right w-full"
                         />
                       </td>
                     ))}
@@ -260,7 +254,7 @@ export default function DefineFeeAmount() {
       )}
 
       {showTable && feeAmounts.length === 0 && (
-        <div className="card p-8 text-center text-gray-500">
+        <div className="card empty-state">
           No fee heads configured for this session. Please define fee heads first.
         </div>
       )}

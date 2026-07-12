@@ -1,16 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { NavLink } from 'react-router-dom'
-import { Gift, CalendarDays } from 'lucide-react'
-import { format } from 'date-fns'
-import useAuthStore from '../store/authStore'
+import { Gift } from 'lucide-react'
 import { adminApi } from '../services/api'
-
-function greeting() {
-  const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
-}
 
 function CardHead({ title, to }) {
   return (
@@ -64,8 +55,6 @@ function BirthdayRow({ name, sub }) {
 }
 
 export default function Dashboard() {
-  const { user } = useAuthStore()
-  const today = format(new Date(), 'dd MMM yyyy, EEEE')
 
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard-stats'],
@@ -82,16 +71,6 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-gray-900">
-          {greeting()}, {user?.full_name?.split(' ')[0] || 'User'}
-        </h1>
-        <p className="text-sm text-gray-500 mt-0.5 flex items-center gap-1.5">
-          <CalendarDays size={13} /> {today}
-        </p>
-      </div>
 
       {/* Row 1 — Absent Staff · Leave Request · Birthday */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

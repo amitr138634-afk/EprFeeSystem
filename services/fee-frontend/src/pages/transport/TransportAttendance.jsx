@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Sunrise, Sunset, Save, CheckCircle2, XCircle, Users } from 'lucide-react'
+import { Sunrise, Sunset, Save, CheckCircle2, XCircle, Users, ClipboardCheck } from 'lucide-react'
 import { transportApi, masterApi } from '../../services/api'
 
 const listOf = (r) => r.data.results || r.data
@@ -66,9 +66,12 @@ export default function TransportAttendance() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Transport Attendance</h1>
-        <p className="text-sm text-gray-500 mt-1">Route-wise morning/evening attendance for students using transport</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><ClipboardCheck size={20} /></div>
+        <div>
+          <h1 className="page-title">Transport Attendance</h1>
+          <p className="page-sub">Route-wise morning/evening attendance for students using transport</p>
+        </div>
       </div>
 
       <div className="card p-5">

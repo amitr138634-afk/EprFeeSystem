@@ -44,6 +44,15 @@ export default function CompleteDetailPage() {
     queryFn: () => feeApi.getStudentDetail(studentId).then(r => r.data),
   })
 
+  const { data: houses = [] } = useQuery({
+    queryKey: ['houses-complete-detail'],
+    queryFn: () => masterApi.getHouseMaster().then(listOf),
+  })
+  const { data: bloodGroups = [] } = useQuery({
+    queryKey: ['blood-groups-complete-detail'],
+    queryFn: () => masterApi.getBloodGroupMaster().then(listOf),
+  })
+
   useEffect(() => {
     if (detail) setForm({ ...detail })
   }, [detail])
@@ -142,6 +151,20 @@ export default function CompleteDetailPage() {
               <div>
                 <label className="form-label">Date of Birth</label>
                 <input type="date" className="form-input" value={form.date_of_birth || ''} onChange={e => set('date_of_birth', e.target.value)} />
+              </div>
+              <div>
+                <label className="form-label">House</label>
+                <select className="form-select" value={form.house || ''} onChange={e => set('house', e.target.value)}>
+                  <option value="">Select House</option>
+                  {houses.map(h => <option key={h.id} value={h.house_name}>{h.house_name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="form-label">Blood Group</label>
+                <select className="form-select" value={form.blood_group || ''} onChange={e => set('blood_group', e.target.value)}>
+                  <option value="">Select Blood Group</option>
+                  {bloodGroups.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
+                </select>
               </div>
             </div>
           </div>

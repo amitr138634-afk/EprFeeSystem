@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Users } from 'lucide-react'
 import { feeApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -16,9 +17,12 @@ export default function ClasswiseStrength() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Class-wise Strength</h1>
-        <p className="text-sm text-gray-500 mt-1">Active student count per class and section, session {activeSession}</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><Users size={20} /></div>
+        <div>
+          <h1 className="page-title">Class-wise Strength</h1>
+          <p className="page-sub">Active student count per class and section, session {activeSession}</p>
+        </div>
       </div>
 
       <div className="stat-card max-w-xs">

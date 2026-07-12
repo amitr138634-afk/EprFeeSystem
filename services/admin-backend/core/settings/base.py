@@ -29,14 +29,21 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     'apps.accounts',
     'apps.schools',
+    'apps.rbac',
+    'apps.rbac_tenant',
     'apps.students',
     'apps.staff',
     'apps.attendance',
     'apps.timetable',
     'apps.academics',
+    'apps.library',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+
+# Which RBAC panel this service serves. Login/menu resolution only ever looks at
+# this panel's roles/menus (the Fees backend sets this to 'fees').
+RBAC_PANEL = 'admin'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -107,7 +114,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        # Teacher tokens (principal='teacher') resolve to a synthetic principal;
+        # all other tokens fall through to the normal central-User JWT auth.
+        'utils.teacher_auth.TeacherJWTAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
@@ -132,7 +141,7 @@ SIMPLE_JWT = {
 
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
-    default='http://localhost:3000,http://localhost:3001'
+    default='http://localhost:3000,http://localhost:3001,http://localhost:8081,http://localhost:19006'
 ).split(',')
 
 CORS_ALLOW_CREDENTIALS = True

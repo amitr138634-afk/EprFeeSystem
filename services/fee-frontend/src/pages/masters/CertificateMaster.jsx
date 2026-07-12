@@ -1,9 +1,11 @@
+import { FileBadge } from 'lucide-react'
 import SimpleLabelMaster from './SimpleLabelMaster'
 import { masterApi } from '../../services/api'
 
 export default function CertificateMaster() {
   return (
     <SimpleLabelMaster
+      icon={FileBadge}
       title="Certificate Master"
       subtitle="Certificate types (Birth Certificate, Transfer Certificate, etc.) — defines exactly which upload slots appear on a student's profile"
       fieldName="certificate_name"

@@ -11,7 +11,7 @@ export default function DataTable({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <div className="animate-spin w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full"></div>
+        <div className="animate-spin w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full"></div>
       </div>
     )
   }
@@ -19,15 +19,11 @@ export default function DataTable({
   return (
     <div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
-            <tr className="border-b border-gray-200">
+            <tr>
               {columns.map((col) => (
-                <th
-                  key={col.key}
-                  className="table-header px-4 py-3 text-left"
-                  style={col.width ? { width: col.width } : {}}
-                >
+                <th key={col.key} style={col.width ? { width: col.width } : {}}>
                   {col.label}
                 </th>
               ))}
@@ -42,9 +38,9 @@ export default function DataTable({
               </tr>
             ) : (
               data.map((row, idx) => (
-                <tr key={row.id || idx} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                <tr key={row.id || idx}>
                   {columns.map((col) => (
-                    <td key={col.key} className="px-4 py-3 text-gray-700">
+                    <td key={col.key}>
                       {col.render ? col.render(row[col.key], row) : row[col.key]}
                     </td>
                   ))}
@@ -65,7 +61,7 @@ export default function DataTable({
             <button
               onClick={() => onPageChange(pagination.page - 1)}
               disabled={pagination.page === 1}
-              className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="btn-icon disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ChevronLeft size={16} />
             </button>
@@ -73,7 +69,7 @@ export default function DataTable({
             <button
               onClick={() => onPageChange(pagination.page + 1)}
               disabled={pagination.page * pagination.pageSize >= pagination.total}
-              className="p-1.5 rounded hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="btn-icon disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <ChevronRight size={16} />
             </button>

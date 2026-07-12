@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Save, User, GraduationCap, FileText } from 'lucide-react'
+import { Save, User, GraduationCap, FileText, UserPlus } from 'lucide-react'
 import { frontdeskApi } from '../../services/api'
 
 const EMPTY_FORM = {
@@ -61,9 +61,12 @@ export default function AddHRM() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Add HRM</h1>
-        <p className="text-sm text-gray-500 mt-1">Capture a candidate's full detail before their interview</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><UserPlus size={20} /></div>
+        <div>
+          <h1 className="page-title">Add HRM</h1>
+          <p className="page-sub">Capture a candidate's full detail before their interview</p>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">

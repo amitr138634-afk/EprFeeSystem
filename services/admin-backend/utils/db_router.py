@@ -1,7 +1,7 @@
 from utils.tenant import get_current_tenant
 
 CENTRAL_APPS = {
-    'accounts', 'schools', 'admin', 'auth', 'contenttypes', 'sessions',
+    'accounts', 'schools', 'rbac', 'admin', 'auth', 'contenttypes', 'sessions',
     'token_blacklist',
 }
 

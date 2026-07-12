@@ -1,6 +1,6 @@
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom'
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, ChevronDown, GraduationCap, Plus, Menu, X } from 'lucide-react'
+import { LogOut, ChevronDown, GraduationCap, Plus, Menu, X, Settings } from 'lucide-react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import useAuthStore from '../../store/authStore'
@@ -125,16 +125,22 @@ const SUPER_ADMIN_NAV = [
     ],
   },
   {
-    label: 'Admin Details',
+    label: 'Users',
     items: [
-      { label: 'All Admins', to: '/admins' },
-      { label: 'Add Admin',  to: '/admins/create', accent: true },
+      { label: 'All Users',   to: '/users' },
+      { label: 'Create User', to: '/users/create', accent: true },
+    ],
+  },
+  {
+    label: 'Access Control',
+    items: [
+      { label: 'School Menu Config', to: '/school-menus' },
     ],
   },
 ]
 
 const COLS_CLASS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }
-const COLS_WIDTH = { 1: 'min-w-[200px]', 2: 'min-w-[480px]', 3: 'min-w-[680px]' }
+const COLS_WIDTH = { 1: 'min-w-[220px]', 2: 'min-w-[500px]', 3: 'min-w-[700px]' }
 
 function NavEntry({ entry }) {
   const [open, setOpen] = useState(false)
@@ -159,8 +165,8 @@ function NavEntry({ entry }) {
         to={entry.to}
         end={entry.end}
         className={({ isActive }) => clsx(
-          'px-3 py-2 text-sm font-medium rounded-md transition-colors duration-150 whitespace-nowrap',
-          isActive ? 'text-green-700 bg-green-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+          'px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors duration-150 whitespace-nowrap',
+          isActive ? 'text-green-700 bg-green-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
         )}
       >
         {entry.label}
@@ -176,14 +182,14 @@ function NavEntry({ entry }) {
       <button
         onClick={() => setOpen(v => !v)}
         className={clsx(
-          'flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-md transition-colors duration-150 whitespace-nowrap',
+          'flex items-center gap-1 px-3 py-1.5 text-[13px] font-medium rounded-lg transition-colors duration-150 whitespace-nowrap',
           open || isParentActive
             ? 'text-green-700 bg-green-50'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
         )}
       >
         {entry.label}
-        <ChevronDown size={13} className={clsx('transition-transform duration-200 mt-px', open && 'rotate-180')} />
+        <ChevronDown size={14} className={clsx('text-gray-400 transition-transform duration-200 mt-px', open && 'rotate-180')} />
       </button>
 
       <div className={clsx(
@@ -192,16 +198,16 @@ function NavEntry({ entry }) {
         !open && 'pointer-events-none'
       )}>
         <div className={clsx(
-          'bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden',
+          'bg-white rounded-2xl border border-gray-100 ring-1 ring-black/5 shadow-xl shadow-gray-300/40 overflow-hidden',
           'transition-all duration-200 ease-out origin-top',
-          COLS_WIDTH[cols] || 'min-w-[200px]',
+          COLS_WIDTH[cols] || 'min-w-[220px]',
           open ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-2'
         )}>
           {hasGroups ? (
-            <div className={clsx('grid divide-x divide-gray-100', COLS_CLASS[cols] || 'grid-cols-2')}>
+            <div className={clsx('grid divide-x divide-gray-50', COLS_CLASS[cols] || 'grid-cols-2')}>
               {entry.groups.map(group => (
-                <div key={group.title} className="py-2 px-1">
-                  <p className="px-3 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-green-600">
+                <div key={group.title} className="py-2.5 px-1.5">
+                  <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                     {group.title}
                   </p>
                   {group.items.map(item => (
@@ -210,7 +216,7 @@ function NavEntry({ entry }) {
                       to={item.to}
                       onClick={() => setOpen(false)}
                       className={({ isActive }) => clsx(
-                        'flex items-center px-3 py-1.5 text-sm rounded-lg mx-0.5 transition-colors duration-100',
+                        'flex items-center px-3 py-2 text-[13px] rounded-lg mx-1 transition-colors duration-100',
                         isActive ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                       )}
                     >
@@ -221,14 +227,14 @@ function NavEntry({ entry }) {
               ))}
             </div>
           ) : (
-            <div className="py-1.5">
+            <div className="p-1.5">
               {entry.items.map(item => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   onClick={() => setOpen(false)}
                   className={({ isActive }) => clsx(
-                    'flex items-center gap-2 px-4 py-2 text-sm whitespace-nowrap transition-colors duration-100',
+                    'flex items-center gap-2 px-3 py-2 text-[13px] rounded-lg mx-0.5 whitespace-nowrap transition-colors duration-100',
                     isActive
                       ? 'bg-green-50 text-green-700 font-medium'
                       : item.accent
@@ -397,12 +403,93 @@ function MobileNav({ open, onClose, nav, user, brandName, panelLabel, onLogout }
   )
 }
 
+// Right-aligned "User Management" dropdown shown near the user/logout area —
+// only for users who hold the Access Control permission.
+function UserMgmtDropdown() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen(v => !v)}
+        title="User Management"
+        aria-label="User Management"
+        className={clsx(
+          'p-2 rounded-lg transition-colors duration-150',
+          open ? 'text-green-700 bg-green-50' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
+        )}
+      >
+        <Settings size={16} className={clsx('transition-transform duration-200', open && 'rotate-90')} />
+      </button>
+      <div className={clsx('absolute top-[calc(100%+6px)] right-0 z-50', !open && 'pointer-events-none')}>
+        <div className={clsx(
+          'bg-white rounded-2xl border border-gray-100 ring-1 ring-black/5 shadow-xl shadow-gray-300/40 overflow-hidden min-w-[210px]',
+          'transition-all duration-200 ease-out origin-top-right',
+          open ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-2'
+        )}>
+          <div className="p-1.5">
+            <NavLink
+              to="/user-access"
+              onClick={() => setOpen(false)}
+              className={({ isActive }) => clsx(
+                'flex items-center gap-2 px-3 py-2 text-[13px] rounded-lg mx-0.5 whitespace-nowrap transition-colors duration-100',
+                isActive ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+              )}
+            >
+              User Menu Access
+            </NavLink>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Transform the backend effective-menu tree into the NavEntry shape this
+// component renders. 3-level branches become {label, groups:[{title, items}]};
+// 2-level become {label, items:[{label, to}]}; leaf tops become {label, to}.
+function menusToNav(menus) {
+  return (menus || []).map(top => {
+    const kids = top.children || []
+    if (kids.length === 0) return { label: top.label, to: top.url_path || '#' }
+    const hasGroups = kids.some(c => (c.children || []).length > 0)
+    if (hasGroups) {
+      return {
+        label: top.label,
+        groups: kids.map(g => ({
+          title: g.label,
+          items: (g.children || []).map(i => ({ label: i.label, to: i.url_path || '#' })),
+        })),
+      }
+    }
+    return { label: top.label, items: kids.map(c => ({ label: c.label, to: c.url_path || '#' })) }
+  })
+}
+
 export default function TopNav() {
-  const { user, logout } = useAuthStore()
+  const { user, logout, menus, canManageAccess } = useAuthStore()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const isSuperAdmin = user?.role === 'super_admin'
-  const nav = isSuperAdmin ? SUPER_ADMIN_NAV : SCHOOL_ADMIN_NAV
+
+  // Super Admin keeps a fixed nav (its own management UI isn't part of the
+  // dynamic menu system it administers). Everyone else gets RBAC-driven menus.
+  let nav
+  if (isSuperAdmin) {
+    nav = SUPER_ADMIN_NAV
+  } else {
+    nav = menusToNav(menus)
+    // NOTE: the user-access tool is NOT in the center nav — it's a right-side
+    // dropdown near the user/logout area (see below), shown only to holders of
+    // the Access Control permission.
+  }
   const brandName = isSuperAdmin ? 'Shyam Enterprise' : (user?.school_name || 'Shyam Enterprise')
   const panelLabel = isSuperAdmin ? 'Super Admin' : 'Admin Panel'
 
@@ -417,8 +504,8 @@ export default function TopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
 
         {/* Left: hamburger (mobile) + brand */}
         <div className="flex items-center gap-1.5 min-w-0">
@@ -436,38 +523,30 @@ export default function TopNav() {
             title="Go to Dashboard"
             className="flex items-center gap-2.5 min-w-0 rounded-lg px-1 py-1 hover:bg-gray-50 transition-colors duration-150"
           >
-            <div className="w-8 h-8 rounded-lg bg-green-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center shrink-0 shadow-sm">
               <GraduationCap size={16} className="text-white" />
             </div>
             <div className="leading-tight min-w-0">
-              <p className="text-sm font-bold text-gray-900 leading-none truncate max-w-[44vw] sm:max-w-none">{brandName}</p>
-              <p className="text-[10px] text-gray-400 leading-none mt-0.5">{panelLabel}</p>
+              <p className="text-[15px] font-semibold tracking-tight text-gray-900 leading-none truncate max-w-[44vw] sm:max-w-none">{brandName}</p>
+              <p className="text-[11px] text-gray-400 leading-none mt-1">{panelLabel}</p>
             </div>
           </Link>
         </div>
 
         {/* Center: desktop nav */}
-        <nav className="hidden lg:flex items-center justify-center gap-0.5 flex-1 flex-wrap">
+        <nav className="hidden lg:flex items-center justify-center gap-1 flex-1 flex-wrap">
           {nav.map(entry => <NavEntry key={entry.label} entry={entry} />)}
         </nav>
 
         {/* Right side */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden md:flex flex-col items-end leading-tight">
-            <p className="text-sm font-semibold text-gray-900 leading-none">{user?.full_name}</p>
-            <p className="text-[10px] text-gray-400 capitalize leading-none mt-0.5">
-              {user?.role?.replace('_', ' ')}
-            </p>
-          </div>
-          <div className="w-8 h-8 rounded-full bg-green-100 border border-green-200 text-green-700 flex items-center justify-center font-semibold text-sm">
-            {(user?.full_name || 'A').charAt(0).toUpperCase()}
-          </div>
+        <div className="flex items-center gap-2.5 shrink-0 pl-3 lg:border-l lg:border-gray-100">
+          {canManageAccess && <UserMgmtDropdown />}
           <button
             onClick={handleLogout}
             title="Logout"
             className="hidden sm:inline-flex p-2 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors duration-150"
           >
-            <LogOut size={15} />
+            <LogOut size={16} />
           </button>
         </div>
       </div>

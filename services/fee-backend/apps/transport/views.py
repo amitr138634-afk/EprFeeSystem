@@ -17,7 +17,24 @@ class VehicleMakeListCreateView(generics.ListCreateAPIView):
     queryset = VehicleMake.objects.all()
 
 
+class VehicleMakeDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = VehicleMakeSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = VehicleMake.objects.all()
+
+
 class VehicleModelListCreateView(generics.ListCreateAPIView):
+    serializer_class = VehicleModelSerializer
+    permission_classes = [IsSchoolAdmin]
+
+    def get_queryset(self):
+        qs = VehicleModel.objects.select_related('make').all()
+        if self.request.query_params.get('make_id'):
+            qs = qs.filter(make_id=self.request.query_params['make_id'])
+        return qs
+
+
+class VehicleModelDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = VehicleModelSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = VehicleModel.objects.all()

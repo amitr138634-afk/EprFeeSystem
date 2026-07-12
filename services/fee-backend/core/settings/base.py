@@ -29,6 +29,8 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     'apps.accounts',
     'apps.schools',
+    'apps.rbac',
+    'apps.rbac_tenant',
     'apps.fees',
     'apps.transport',
     'apps.students',
@@ -37,6 +39,10 @@ LOCAL_APPS = [
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+
+# Which RBAC panel this service serves. Login/menu resolution only ever looks at
+# this panel's roles/menus.
+RBAC_PANEL = 'fees'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -111,7 +117,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        # Teacher tokens (principal='teacher') resolve to a synthetic principal;
+        # all other tokens fall through to the normal central-User JWT auth.
+        'utils.teacher_auth.TeacherJWTAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',

@@ -1,9 +1,11 @@
+import { Landmark } from 'lucide-react'
 import SimpleLabelMaster from './SimpleLabelMaster'
 import { masterApi } from '../../services/api'
 
 export default function ReligionMaster() {
   return (
     <SimpleLabelMaster
+      icon={Landmark}
       title="Religion Master"
       subtitle="Religion options for student records"
       fieldName="religion_name"

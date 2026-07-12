@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { Ban } from 'lucide-react'
 import { transportApi, masterApi } from '../../services/api'
 
 const listOf = (r) => r.data.results || r.data
@@ -32,9 +33,12 @@ export default function NotUsingTransport() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Not Using Transport</h1>
-        <p className="text-sm text-gray-500 mt-1">Active students with no transport assigned — filter by class or section</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon bg-gray-500 shadow-gray-500/20"><Ban size={20} /></div>
+        <div>
+          <h1 className="page-title">Not Using Transport</h1>
+          <p className="page-sub">Active students with no transport assigned — filter by class or section</p>
+        </div>
       </div>
 
       <div className="card p-5">

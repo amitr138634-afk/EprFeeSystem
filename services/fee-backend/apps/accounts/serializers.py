@@ -104,6 +104,26 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         session_id = attrs.pop('session_id', None)
 
         data = super().validate(attrs)
+
+        # Panel-access gate: both backends share the same credentials/JWT, so a
+        # valid login is NOT enough — a non-super-admin must have a UserRole for
+        # THIS service's panel (fees), else they cannot sign into this panel.
+        if self.user.role != 'super_admin':
+            from django.conf import settings
+            from utils.tenant import set_current_tenant
+            from apps.rbac_tenant.models import UserRole
+            alias = session_db_alias(self.user)
+            if alias:
+                set_current_tenant(alias)
+            has_access = UserRole.objects.filter(
+                user_id=self.user.id, panel=settings.RBAC_PANEL
+            ).exists()
+            if not has_access:
+                panel_name = 'Fees Panel' if settings.RBAC_PANEL == 'fees' else 'Admin Panel'
+                raise serializers.ValidationError(
+                    {'detail': f'You do not have access to the {panel_name}.', 'code': 'no_panel_access'}
+                )
+
         data['user'] = {
             'id': self.user.id,
             'email': self.user.email,
@@ -134,6 +154,25 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         except Exception:
             data['current_session'] = None
             data['available_sessions'] = []
+
+        # Resolve this panel's effective menus for the nav. Own try/except so a
+        # menu-resolution failure never affects session resolution or the login
+        # itself; fail closed to an empty nav rather than crashing.
+        data['menus'] = []
+        data['can_manage_access'] = False
+        try:
+            from django.conf import settings
+            from utils.tenant import set_current_tenant
+            from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
+            alias = session_db_alias(self.user)  # ensures the school DB is registered
+            if alias:
+                set_current_tenant(alias)  # tenant-routed RBAC models read this; middleware clears it at request end
+                data['menus'] = compute_effective_menus(self.user.id, settings.RBAC_PANEL)
+                data['can_manage_access'] = can_manage_access(self.user.id, settings.RBAC_PANEL)
+        except Exception:
+            data['menus'] = []
+            data['can_manage_access'] = False
+
         return data
 
 

@@ -3,7 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { feeApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
-import { Plus, Search, Phone, Mail, Calendar, User, X, Save, Eye, Edit2, Trash2 } from 'lucide-react'
+import { Plus, Search, Phone, Mail, Calendar, User, X, Save, Eye, Edit2, Trash2, ClipboardList } from 'lucide-react'
+
+const TABS = [
+  { key: 'query', label: 'Query' },
+  { key: 'enquiry-list', label: 'Enquiry List' },
+  { key: 'approval', label: 'Admission Approval' },
+  { key: 'approve-list', label: 'Approve List' },
+]
 
 export default function AdmissionQuery() {
   const [activeTab, setActiveTab] = useState('query') // query, enquiry-list, approval, approve-list
@@ -11,59 +18,22 @@ export default function AdmissionQuery() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Admission Process</h1>
-        <p className="text-sm text-gray-500 mt-1">Manage admission queries and enquiries</p>
+      <div className="flex items-center gap-3">
+        <div className="page-icon"><ClipboardList size={20} /></div>
+        <div>
+          <h1 className="page-title">Admission Process</h1>
+          <p className="page-sub">Manage admission queries and enquiries</p>
+        </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200">
-        <nav className="flex gap-8">
-          <button
-            onClick={() => setActiveTab('query')}
-            className={`pb-3 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'query'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Query
+      <div className="tab-bar">
+        {TABS.map(t => (
+          <button key={t.key} onClick={() => setActiveTab(t.key)} className={activeTab === t.key ? 'tab-item-active' : 'tab-item-inactive'}>
+            {t.label}
           </button>
-          <button
-            onClick={() => setActiveTab('enquiry-list')}
-            className={`pb-3 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'enquiry-list'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Enquiry List
-          </button>
-          <button
-            onClick={() => setActiveTab('approval')}
-            className={`pb-3 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'approval'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Admission Approval
-          </button>
-          <button
-            onClick={() => setActiveTab('approve-list')}
-            className={`pb-3 px-1 border-b-2 font-medium text-sm transition-colors ${
-              activeTab === 'approve-list'
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Approve List
-          </button>
-        </nav>
+        ))}
       </div>
 
-      {/* Tab Content */}
       {activeTab === 'query' && <QueryTab />}
       {activeTab === 'enquiry-list' && <EnquiryListTab />}
       {activeTab === 'approval' && <ApprovalTab />}

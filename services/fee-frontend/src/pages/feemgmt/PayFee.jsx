@@ -1,42 +1,41 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Hash, BookOpen, Eye, Phone } from 'lucide-react'
-import api from '../../services/api'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Search, Hash, Users, ChevronRight, Phone, User,
+  IndianRupee, BookOpen, GraduationCap, AlertCircle,
+} from 'lucide-react'
 import useAuthStore from '../../store/authStore'
+import { masterApi } from '../../services/api'
+import api from '../../services/api'
+
+const listOf = r => r.data.results || r.data
 
 export default function PayFee() {
-  const navigate = useNavigate()
-  const activeSession = useAuthStore((s) => s.currentSession?.session_year) || ''
-  const [searchType, setSearchType] = useState('admission') // 'admission' or 'class'
-  const [admissionNo, setAdmissionNo] = useState('')
-  const [selectedClass, setSelectedClass] = useState('')
-  const [classes, setClasses] = useState([])
-  const [students, setStudents] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const navigate      = useNavigate()
+  const activeSession = useAuthStore(s => s.currentSession?.session_year) || ''
 
-  useEffect(() => { fetchClasses() }, [])
+  const [tab, setTab]             = useState('admission') // 'admission' | 'class'
+  const [admissionNo, setAdmission] = useState('')
+  const [classId, setClassId]     = useState('')
+  const [students, setStudents]   = useState([])
+  const [loading, setLoading]     = useState(false)
+  const [error, setError]         = useState('')
+  const [searched, setSearched]   = useState(false)
 
-  const fetchClasses = async () => {
-    try {
-      const response = await api.get('/masters/classes/', { params: { session: activeSession } })
-      setClasses(response.data.results || response.data)
-    } catch (err) {
-      console.error('Failed to fetch classes:', err)
-    }
-  }
+  const { data: classes = [] } = useQuery({
+    queryKey: ['classes-payfee'],
+    queryFn:  () => masterApi.classes().then(listOf),
+  })
 
-  const handleSearchByAdmission = async (e) => {
+  /* search by admission no → go straight to profile */
+  const searchByAdmission = async e => {
     e.preventDefault()
-    if (!admissionNo.trim()) {
-      setError('Please enter admission number')
-      return
-    }
-    setLoading(true)
-    setError('')
+    if (!admissionNo.trim()) { setError('Enter admission number'); return }
+    setLoading(true); setError('')
     try {
-      const response = await api.get('/fees/students/search/', { params: { admission_no: admissionNo } })
-      navigate(`/feemgmt/student-profile/${response.data.id}`)
+      const res = await api.get('/fees/students/search/', { params: { admission_no: admissionNo.trim().toUpperCase() } })
+      navigate(`/feemgmt/student-profile/${res.data.id}`)
     } catch (err) {
       setError(err.response?.data?.detail || 'Student not found')
     } finally {
@@ -44,143 +43,189 @@ export default function PayFee() {
     }
   }
 
-  const handleSearchByClass = async () => {
-    if (!selectedClass) {
-      setError('Please select a class')
-      return
-    }
-    setLoading(true)
-    setError('')
+  /* browse by class → show student cards */
+  const searchByClass = async () => {
+    if (!classId) { setError('Please select a class'); return }
+    setLoading(true); setError(''); setSearched(false)
     try {
-      const response = await api.get('/fees/students/by-class/', {
-        params: { class_name: selectedClass, session: activeSession }
-      })
-      setStudents(response.data)
-    } catch (err) {
-      setError('Error fetching students')
-      setStudents([])
+      const res = await api.get('/fees/students/by-class/', { params: { class_name: classId, session: activeSession } })
+      setStudents(res.data)
+      setSearched(true)
+    } catch {
+      setError('Failed to load students')
     } finally {
       setLoading(false)
     }
   }
 
+  const selectedClass = classes.find(c => String(c.id) === String(classId))
+
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="space-y-6 max-w-5xl">
+
+      {/* Page header */}
       <div className="page-header">
-        <div>
-          <h1 className="page-title">Pay Fee</h1>
-          <p className="page-sub">Search a student by admission number, or browse by class</p>
+        <div className="flex items-center gap-3">
+          <div className="page-icon"><IndianRupee size={20} /></div>
+          <div>
+            <h1 className="page-title">Collect Fee</h1>
+            <p className="page-sub">Search a student by admission number, or browse all students by class</p>
+          </div>
         </div>
       </div>
 
-      <div className="flex gap-2">
-        <button
-          onClick={() => { setSearchType('admission'); setStudents([]); setError('') }}
-          className={searchType === 'admission' ? 'btn-primary' : 'btn-secondary'}
-        >
-          <Search size={16} /> Admission No
-        </button>
-        <button
-          onClick={() => { setSearchType('class'); setAdmissionNo(''); setError('') }}
-          className={searchType === 'class' ? 'btn-primary' : 'btn-secondary'}
-        >
-          <BookOpen size={16} /> By Class
-        </button>
-      </div>
+      {/* Search card */}
+      <div className="card p-6">
+        {/* Tabs */}
+        <div className="flex gap-2 mb-6">
+          {[
+            { key: 'admission', label: 'By Admission No.', icon: Hash },
+            { key: 'class',     label: 'Browse by Class',  icon: GraduationCap },
+          ].map(t => (
+            <button
+              key={t.key}
+              onClick={() => { setTab(t.key); setError(''); setStudents([]); setSearched(false) }}
+              className={[
+                'flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-150',
+                tab === t.key
+                  ? 'bg-blue-600 text-white shadow-btn'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
+              ].join(' ')}
+            >
+              <t.icon size={15} /> {t.label}
+            </button>
+          ))}
+        </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">{error}</div>
-      )}
-
-      {searchType === 'admission' && (
-        <div className="card p-6 max-w-md">
-          <form onSubmit={handleSearchByAdmission} className="space-y-4">
+        {/* Admission search */}
+        {tab === 'admission' && (
+          <form onSubmit={searchByAdmission} className="max-w-md space-y-4">
             <div>
-              <label className="form-label flex items-center gap-1.5"><Hash size={12} /> Admission Number</label>
-              <input
-                type="text"
-                value={admissionNo}
-                onChange={(e) => setAdmissionNo(e.target.value.toUpperCase())}
-                className="form-input"
-                placeholder="e.g., STU20260001"
-                autoFocus
-              />
+              <label className="form-label">Admission Number</label>
+              <div className="relative">
+                <Hash size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={admissionNo}
+                  onChange={e => setAdmission(e.target.value.toUpperCase())}
+                  className="form-input pl-9 uppercase tracking-wider font-medium"
+                  placeholder="e.g. STU20260001"
+                  autoFocus
+                />
+              </div>
             </div>
-            <button type="submit" disabled={loading} className="btn-primary w-full">
-              <Search size={16} /> {loading ? 'Searching...' : 'Search Student'}
+            {error && (
+              <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 dark:bg-red-900/20 rounded-2xl px-4 py-3">
+                <AlertCircle size={15} className="shrink-0" /> {error}
+              </div>
+            )}
+            <button type="submit" disabled={loading} className="btn-primary btn-lg w-full">
+              <Search size={16} /> {loading ? 'Searching…' : 'Search Student'}
             </button>
           </form>
-        </div>
-      )}
+        )}
 
-      {searchType === 'class' && (
-        <div className="space-y-4">
-          <div className="card p-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="form-label">Session</label>
-                <input type="text" value={activeSession} disabled className="form-input bg-gray-50 text-gray-500" />
-              </div>
-              <div>
-                <label className="form-label">Class</label>
-                <select value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)} className="form-select">
-                  <option value="">Select Class</option>
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>{cls.class_name}</option>
-                  ))}
+        {/* Class browse */}
+        {tab === 'class' && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 max-w-xs">
+                <label className="form-label">Select Class</label>
+                <select
+                  className="form-select"
+                  value={classId}
+                  onChange={e => { setClassId(e.target.value); setStudents([]); setSearched(false); setError('') }}
+                >
+                  <option value="">Choose a class…</option>
+                  {classes.map(c => <option key={c.id} value={c.id}>{c.class_name}</option>)}
                 </select>
               </div>
               <div className="flex items-end">
-                <button onClick={handleSearchByClass} disabled={loading || !selectedClass} className="btn-primary w-full">
-                  <Search size={16} /> {loading ? 'Loading...' : 'Search'}
+                <button onClick={searchByClass} disabled={loading || !classId} className="btn-primary">
+                  <Users size={15} /> {loading ? 'Loading…' : 'Load Students'}
                 </button>
               </div>
             </div>
+            {error && (
+              <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 dark:bg-red-900/20 rounded-2xl px-4 py-3">
+                <AlertCircle size={15} className="shrink-0" /> {error}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Student results */}
+      {tab === 'class' && searched && (
+        <>
+          {/* Result header */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <BookOpen size={16} className="text-gray-400" />
+              <h2 className="section-title mb-0">
+                {selectedClass?.class_name || 'Class'} — {students.length} Student{students.length !== 1 ? 's' : ''}
+              </h2>
+            </div>
           </div>
 
-          {students.length > 0 && (
-            <div className="table-container">
-              <div className="px-4 py-3 border-b border-gray-100">
-                <h2 className="section-title mb-0">Students ({students.length})</h2>
-              </div>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Admission No</th>
-                    <th>Student Name</th>
-                    <th>Father Name</th>
-                    <th>Mobile</th>
-                    <th className="text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.map((s) => (
-                    <tr key={s.id}>
-                      <td><span className="badge-gray">{s.admission_no}</span></td>
-                      <td className="font-medium text-gray-900">{s.student_name}</td>
-                      <td>{s.father_name}</td>
-                      <td className="flex items-center gap-1.5"><Phone size={12} className="text-gray-400" /> {s.father_mobile}</td>
-                      <td className="text-center">
-                        <button
-                          onClick={() => navigate(`/feemgmt/student-profile/${s.id}`)}
-                          className="btn-primary btn-sm"
-                        >
-                          <Eye size={12} /> View Profile
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {students.length === 0 ? (
+            <div className="card empty-state">
+              <Users size={32} className="opacity-20 mb-2" />
+              <p>No students found in this class</p>
             </div>
-          )}
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {students.map(s => (
+                <div
+                  key={s.id}
+                  onClick={() => navigate(`/feemgmt/student-profile/${s.id}`)}
+                  className="card-hover p-5 cursor-pointer group"
+                >
+                  <div className="flex items-start gap-3.5">
+                    {/* Avatar */}
+                    {s.photo ? (
+                      <img src={s.photo} alt="" className="w-12 h-12 rounded-2xl object-cover shrink-0 ring-2 ring-border" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-100 to-blue-200 dark:from-blue-900/40 dark:to-blue-800/40 flex items-center justify-center shrink-0">
+                        <span className="text-lg font-bold text-blue-600 dark:text-blue-400">
+                          {s.student_name?.charAt(0)?.toUpperCase()}
+                        </span>
+                      </div>
+                    )}
 
-          {students.length === 0 && selectedClass && !loading && !error && (
-            <div className="bg-blue-50 border border-blue-200 text-blue-800 rounded-lg p-4 text-sm">
-              No students found in selected class
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-900 dark:text-white text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        {s.student_name}
+                      </p>
+                      <p className="text-[11px] text-gray-400 font-mono mt-0.5">{s.admission_no}</p>
+
+                      <div className="mt-2.5 space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                          <User size={11} className="shrink-0" />
+                          <span className="truncate">{s.father_name}</span>
+                        </div>
+                        {s.father_mobile && (
+                          <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                            <Phone size={11} className="shrink-0" />
+                            <span>{s.father_mobile}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <ChevronRight size={16} className="text-gray-300 group-hover:text-blue-500 transition-colors shrink-0 mt-1" />
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-border dark:border-gray-800 flex items-center justify-between">
+                    <span className="text-xs font-medium text-gray-400">{s.class_name}{s.section ? `-${s.section}` : ''}</span>
+                    <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">
+                      Collect Fee →
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   )

@@ -8,33 +8,77 @@ import Dashboard from './pages/Dashboard'
 // Existing fee pages
 import FeeHeads from './pages/fees/FeeHeads'
 import DefineFeeAmount from './pages/fees/DefineFeeAmount'
-import FeeStructure from './pages/fees/FeeStructure'
+import ConfigureDiscountHeads from './pages/fees/ConfigureDiscountHeads'
+import FeeBillGeneration from './pages/fees/FeeBillGeneration'
 import PayFee from './pages/fees/PayFee'
 import ReceiptHistory from './pages/fees/ReceiptHistory'
 import DailyCollection from './pages/fees/DailyCollection'
+import MonthlyCollectionReport from './pages/fees/MonthlyCollectionReport'
+import ClasswiseCollectionReport from './pages/fees/ClasswiseCollectionReport'
+import HeadwiseCollectionReport from './pages/fees/HeadwiseCollectionReport'
 import FeeDefaulters from './pages/fees/FeeDefaulters'
 import BookSets from './pages/fees/BookSets'
 import Uniforms from './pages/fees/Uniforms'
-import VehicleList from './pages/transport/VehicleList'
-import RouteList from './pages/transport/RouteList'
 import TransportStudents from './pages/transport/TransportStudents'
+import NotUsingTransport from './pages/transport/NotUsingTransport'
+import BuswiseList from './pages/transport/BuswiseList'
+import RoutewiseList from './pages/transport/RoutewiseList'
+import StopwiseList from './pages/transport/StopwiseList'
+import TransportAttendance from './pages/transport/TransportAttendance'
 import RouteMasterPage from './pages/transport/RouteMasterPage'
 import BusMasterPage from './pages/transport/BusMasterPage'
 import StopMasterPage from './pages/transport/StopMasterPage'
+import VehicleCompanyModelMaster from './pages/transport/VehicleCompanyModelMaster'
 import AdmissionList from './pages/students/AdmissionList'
+import PromoteStudent from './pages/students/PromoteStudent'
+import DemoteStudent from './pages/students/DemoteStudent'
+import SearchStudent from './pages/students/SearchStudent'
+import DynamicReport from './pages/students/DynamicReport'
+import IDCard from './pages/students/IDCard'
+import IDCardPrint from './pages/students/IDCardPrint'
+import ClasswiseStrength from './pages/students/ClasswiseStrength'
+import StudentListReport from './pages/students/StudentListReport'
+import ChangeAdmissionNo from './pages/students/ChangeAdmissionNo'
 import AdmissionQuery from './pages/frontdesk/AdmissionQuery'
 import VisitorList from './pages/frontdesk/VisitorList'
 import Feedbacks from './pages/frontdesk/Feedbacks'
+import AddHRM from './pages/frontdesk/AddHRM'
+import ListHRM from './pages/frontdesk/ListHRM'
+import AddLetter from './pages/frontdesk/AddLetter'
+import AddHalfDay from './pages/frontdesk/AddHalfDay'
+import HalfDayList from './pages/frontdesk/HalfDayList'
+import HalfDaySlip from './pages/frontdesk/HalfDaySlip'
+import AddShortLeave from './pages/frontdesk/AddShortLeave'
+import ShortLeaveList from './pages/frontdesk/ShortLeaveList'
+import ChangeSection from './pages/students/ChangeSection'
 import ClassMaster from './pages/masters/ClassMaster'
 import SectionMaster from './pages/masters/SectionMaster'
 import SecMaster from './pages/masters/SecMaster'
 import SessionMaster from './pages/masters/SessionMaster'
+import HouseMaster from './pages/masters/HouseMaster'
+import BloodGroupMaster from './pages/masters/BloodGroupMaster'
+import SchoolMaster from './pages/masters/SchoolMaster'
+import CategoryMaster from './pages/masters/CategoryMaster'
+import ReligionMaster from './pages/masters/ReligionMaster'
+import CasteMaster from './pages/masters/CasteMaster'
+import AttendanceMaster from './pages/masters/AttendanceMaster'
+import CertificateMaster from './pages/masters/CertificateMaster'
+import ActivityLog from './pages/masters/ActivityLog'
+import CharacterCertificate from './pages/certificates/CharacterCertificate'
+import TransferCertificate from './pages/certificates/TransferCertificate'
+import BonafideCertificate from './pages/certificates/BonafideCertificate'
 
 // Fee Management
 import PayFeeNew from './pages/feemgmt/PayFee'
 import StudentProfile from './pages/feemgmt/StudentProfile'
+import PayFeePage from './pages/feemgmt/PayFeePage'
+import CompleteDetailPage from './pages/feemgmt/CompleteDetailPage'
+import ApplyTransportPage from './pages/feemgmt/ApplyTransportPage'
+import ApplyDiscountPage from './pages/feemgmt/ApplyDiscountPage'
+import CertificateUploadPage from './pages/feemgmt/CertificateUploadPage'
 import FeeSummary from './pages/feemgmt/FeeSummary'
 import FeeTransaction from './pages/feemgmt/FeeTransaction'
+import DefaulterReport from './pages/feemgmt/DefaulterReport'
 
 // Placeholder for unbuilt pages
 import { Clock } from 'lucide-react'
@@ -57,7 +101,10 @@ function PrivateRoute({ children }) {
 
 export default function App() {
   const initAuth = useAuthStore((s) => s.initAuth)
+  const refreshMenus = useAuthStore((s) => s.refreshMenus)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   useEffect(() => { initAuth() }, [initAuth])
+  useEffect(() => { if (isAuthenticated) refreshMenus() }, [isAuthenticated, refreshMenus])
 
   return (
     <Routes>
@@ -69,7 +116,7 @@ export default function App() {
         <Route path="fees/heads"              element={<FeeHeads />} />
         <Route path="fees/structure"          element={<DefineFeeAmount />} />
         <Route path="fees/setup/teacher-extra"element={<CS title="Teacher Extra Heads" />} />
-        <Route path="fees/setup/discounts"    element={<CS title="Configure Discount Heads" />} />
+        <Route path="fees/setup/discounts"    element={<ConfigureDiscountHeads />} />
         <Route path="fees/setup/additional"   element={<CS title="Additional Fee Master" />} />
         <Route path="fees/setup/deposit"      element={<CS title="Deposit Fee Management" />} />
 
@@ -78,13 +125,19 @@ export default function App() {
         <Route path="fees/pay-extra"          element={<CS title="Pay Extra Fee" />} />
         <Route path="fees/late-fine"          element={<CS title="Late Fine Calculation" />} />
         <Route path="fees/reverify"           element={<CS title="Reverify Payment" />} />
-        <Route path="fees/bill-generation"    element={<CS title="Fee Bill Generation" />} />
+        <Route path="fees/bill-generation"    element={<FeeBillGeneration />} />
 
         {/* ── Fee Management (New) ───────────────────────────────── */}
         <Route path="feemgmt/pay-fee"         element={<PayFeeNew />} />
         <Route path="feemgmt/student-profile/:studentId" element={<StudentProfile />} />
+        <Route path="feemgmt/student-profile/:studentId/pay-fee"          element={<PayFeePage />} />
+        <Route path="feemgmt/student-profile/:studentId/complete-detail"  element={<CompleteDetailPage />} />
+        <Route path="feemgmt/student-profile/:studentId/apply-transport"  element={<ApplyTransportPage />} />
+        <Route path="feemgmt/student-profile/:studentId/apply-discount"   element={<ApplyDiscountPage />} />
+        <Route path="feemgmt/student-profile/:studentId/certificates"    element={<CertificateUploadPage />} />
         <Route path="feemgmt/fee-summary"     element={<FeeSummary />} />
         <Route path="feemgmt/fee-transaction" element={<FeeTransaction />} />
+        <Route path="feemgmt/defaulter-report" element={<DefaulterReport />} />
 
         {/* ── Books ─────────────────────────────────────────────── */}
         <Route path="fees/books/sets"         element={<BookSets />} />
@@ -105,9 +158,9 @@ export default function App() {
 
         {/* ── Fee Reports ────────────────────────────────────────── */}
         <Route path="fees/reports/daily"      element={<DailyCollection />} />
-        <Route path="fees/reports/monthly"    element={<CS title="Monthly Collection Report" />} />
-        <Route path="fees/reports/classwise"  element={<CS title="Class-wise Collection" />} />
-        <Route path="fees/reports/headwise"   element={<CS title="Head-wise Collection" />} />
+        <Route path="fees/reports/monthly"    element={<MonthlyCollectionReport />} />
+        <Route path="fees/reports/classwise"  element={<ClasswiseCollectionReport />} />
+        <Route path="fees/reports/headwise"   element={<HeadwiseCollectionReport />} />
         <Route path="fees/reports/payment-mode" element={<CS title="Payment Mode Report" />} />
         <Route path="fees/reports/discount"   element={<CS title="Discount Report" />} />
         <Route path="fees/reports/cheque"     element={<CS title="Cheque Status Report" />} />
@@ -116,37 +169,38 @@ export default function App() {
         <Route path="fees/defaulters/datewise"element={<CS title="Date-wise Outstanding" />} />
 
         {/* ── Transport ─────────────────────────────────────────── */}
-        <Route path="transport/vehicles"               element={<VehicleList />} />
+        <Route path="transport/vehicles"               element={<BusMasterPage />} />
         <Route path="transport/routes"                 element={<RouteMasterPage />} />
         <Route path="transport/students"               element={<TransportStudents />} />
-        <Route path="transport/students/not-using"     element={<CS title="Students Not Using Transport" />} />
+        <Route path="transport/students/not-using"     element={<NotUsingTransport />} />
         <Route path="transport/setup/bus"              element={<BusMasterPage />} />
         <Route path="transport/setup/stop"             element={<StopMasterPage />} />
         <Route path="transport/setup/promote"          element={<CS title="Promote Route / Stop" />} />
-        <Route path="transport/setup/vehicle-details"  element={<CS title="Vehicle Company / Model" />} />
+        <Route path="transport/setup/vehicle-details"  element={<VehicleCompanyModelMaster />} />
         <Route path="transport/setup/parts"            element={<CS title="Vehicle Parts" />} />
-        <Route path="transport/listing/buswise"        element={<CS title="Bus-wise List" />} />
-        <Route path="transport/listing/routewise"      element={<CS title="Route-wise List" />} />
-        <Route path="transport/listing/stopwise"       element={<CS title="Stop-wise List" />} />
+        <Route path="transport/listing/buswise"        element={<BuswiseList />} />
+        <Route path="transport/listing/routewise"      element={<RoutewiseList />} />
+        <Route path="transport/listing/stopwise"       element={<StopwiseList />} />
         <Route path="transport/listing/bus-count"      element={<CS title="Bus-wise Student Count" />} />
-        <Route path="transport/attendance"             element={<CS title="Transport Attendance Register" />} />
+        <Route path="transport/attendance"             element={<TransportAttendance />} />
         <Route path="transport/apply"                  element={<CS title="Apply Transport" />} />
 
         {/* ── Students ──────────────────────────────────────────── */}
         <Route path="students/admissions"         element={<AdmissionList />} />
-        <Route path="students/dynamic-report"     element={<CS title="Dynamic Student Report" />} />
-        <Route path="students/change-admission-no"element={<CS title="Change Admission No." />} />
+        <Route path="students/dynamic-report"     element={<DynamicReport />} />
+        <Route path="students/change-admission-no"element={<ChangeAdmissionNo />} />
         <Route path="students/cbse-form"          element={<CS title="CBSE Registration Form" />} />
-        <Route path="students/search"             element={<CS title="Search Student" />} />
+        <Route path="students/search"             element={<SearchStudent />} />
         <Route path="students/admit-card"         element={<CS title="Admit Card" />} />
-        <Route path="students/id-card"            element={<CS title="ID Card" />} />
+        <Route path="students/id-card"            element={<IDCard />} />
+        <Route path="students/id-card/print"      element={<IDCardPrint />} />
         <Route path="students/edit-master"        element={<CS title="Student Edit Master" />} />
-        <Route path="students/change-section"     element={<CS title="Change Section" />} />
+        <Route path="students/change-section"     element={<ChangeSection />} />
         <Route path="students/sibling"            element={<CS title="Create Sibling" />} />
-        <Route path="students/promote"            element={<CS title="Promote Student" />} />
-        <Route path="students/demote"             element={<CS title="Demote Student" />} />
-        <Route path="students/reports/strength"   element={<CS title="Class-wise Strength" />} />
-        <Route path="students/reports/list"       element={<CS title="Student List" />} />
+        <Route path="students/promote"            element={<PromoteStudent />} />
+        <Route path="students/demote"             element={<DemoteStudent />} />
+        <Route path="students/reports/strength"   element={<ClasswiseStrength />} />
+        <Route path="students/reports/list"       element={<StudentListReport />} />
         <Route path="students/reports/cancelled"  element={<CS title="Cancelled Admissions" />} />
         <Route path="students/reports/tc"         element={<CS title="TC Issued" />} />
         <Route path="students/reports/age"        element={<CS title="Age Calculator Report" />} />
@@ -159,16 +213,26 @@ export default function App() {
         <Route path="frontdesk/setup/authorised"      element={<CS title="Authorised Persons" />} />
         <Route path="frontdesk/setup/followup"        element={<CS title="Follow Up Master" />} />
         <Route path="frontdesk/setup/halfday"         element={<CS title="Halfday Approval Master" />} />
-        <Route path="frontdesk/short-leaves/add"      element={<CS title="Add Short Leave" />} />
-        <Route path="frontdesk/short-leaves/list"     element={<CS title="List Short Leaves" />} />
+        <Route path="frontdesk/short-leaves/add"          element={<AddShortLeave />} />
+        <Route path="frontdesk/short-leaves/edit/:id"    element={<AddShortLeave />} />
+        <Route path="frontdesk/short-leaves/list"        element={<ShortLeaveList />} />
         <Route path="frontdesk/enquiry/query"         element={<AdmissionQuery />} />
         <Route path="frontdesk/enquiry/dashboard"     element={<CS title="Enquiry Dashboard" />} />
         <Route path="frontdesk/enquiry/followup"      element={<CS title="Enquiry Follow Up" />} />
         <Route path="frontdesk/enquiry/test-subjects" element={<CS title="Test Subjects" />} />
         <Route path="frontdesk/enquiry/remarks"       element={<CS title="Remark Master" />} />
-        <Route path="frontdesk/hrm/add"               element={<CS title="Add HRM" />} />
-        <Route path="frontdesk/hrm/list"              element={<CS title="List HRM" />} />
-        <Route path="frontdesk/hrm/letter"            element={<CS title="Add Letter" />} />
+        <Route path="frontdesk/hrm/add"               element={<AddHRM />} />
+        <Route path="frontdesk/hrm/list"              element={<ListHRM />} />
+        <Route path="frontdesk/hrm/letter"            element={<AddLetter />} />
+        <Route path="frontdesk/half-day/add"          element={<AddHalfDay />} />
+        <Route path="frontdesk/half-day/list"         element={<HalfDayList />} />
+        <Route path="frontdesk/half-day/:id"          element={<HalfDaySlip />} />
+        <Route path="frontdesk/half-day/:id/edit"     element={<AddHalfDay />} />
+
+        {/* ── Certificates ───────────────────────────────────────── */}
+        <Route path="certificates/character" element={<CharacterCertificate />} />
+        <Route path="certificates/transfer"  element={<TransferCertificate />} />
+        <Route path="certificates/bonafide"  element={<BonafideCertificate />} />
 
         {/* ── Master ─────────────────────────────────────────────── */}
         <Route path="masters/classes"                 element={<ClassMaster />} />
@@ -178,6 +242,15 @@ export default function App() {
         <Route path="masters/routes"                  element={<RouteMasterPage />} />
         <Route path="masters/buses"                   element={<BusMasterPage />} />
         <Route path="masters/stops"                   element={<StopMasterPage />} />
+        <Route path="masters/houses"                  element={<HouseMaster />} />
+        <Route path="masters/blood-groups"            element={<BloodGroupMaster />} />
+        <Route path="masters/school-info"             element={<SchoolMaster />} />
+        <Route path="masters/categories"              element={<CategoryMaster />} />
+        <Route path="masters/religions"               element={<ReligionMaster />} />
+        <Route path="masters/castes"                  element={<CasteMaster />} />
+        <Route path="masters/attendance-status"       element={<AttendanceMaster />} />
+        <Route path="masters/certificates"            element={<CertificateMaster />} />
+        <Route path="masters/activity-log"            element={<ActivityLog />} />
       </Route>
     </Routes>
   )

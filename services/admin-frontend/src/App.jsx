@@ -9,8 +9,21 @@ import Dashboard from './pages/Dashboard'
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard'
 import SchoolList from './pages/superadmin/SchoolList'
 import CreateSchool from './pages/superadmin/CreateSchool'
-import AdminList from './pages/superadmin/AdminList'
-import CreateAdmin from './pages/superadmin/CreateAdmin'
+import SchoolMenuConfig from './pages/superadmin/SchoolMenuConfig'
+import LibraryPlaceholder from './pages/library/LibraryPlaceholder'
+import LibraryMaster from './pages/library/LibraryMaster'
+import LibraryBooks from './pages/library/LibraryBooks'
+import LibraryCopies from './pages/library/LibraryCopies'
+import LibraryMembers from './pages/library/LibraryMembers'
+import LibraryCirculation from './pages/library/LibraryCirculation'
+import LibraryReservations from './pages/library/LibraryReservations'
+import LibraryFines from './pages/library/LibraryFines'
+import LibraryPolicy from './pages/library/LibraryPolicy'
+import LibraryEbooks from './pages/library/LibraryEbooks'
+import LibraryReports from './pages/library/LibraryReports'
+import CreateUser from './pages/superadmin/CreateUser'
+import UserList from './pages/superadmin/UserList'
+import UserMenuOverride from './pages/schooladmin/UserMenuOverride'
 
 // School Admin — Students
 import StudentList from './pages/students/StudentList'
@@ -68,6 +81,7 @@ import EnterMarks from './pages/cce/EnterMarks'
 import BulkMarks from './pages/cce/BulkMarks'
 import RemarkMaster from './pages/cce/RemarkMaster'
 import SignatureMaster from './pages/cce/SignatureMaster'
+import OnlineClasses from './pages/cce/OnlineClasses'
 
 // School Admin — CCE / Subject Allocation
 import ClassAllocation from './pages/cce/ClassAllocation'
@@ -87,15 +101,17 @@ import BulkReportCards from './pages/reportcard/BulkReportCards'
 const SCHOOL_ROLES = ['school_admin', 'staff', 'teacher']
 const ADMIN_ONLY   = ['school_admin']
 
-function PrivateRoute({ children, roles }) {
-  const { isAuthenticated, user } = useAuthStore()
+function PrivateRoute({ children, roles, requireManageAccess }) {
+  const { isAuthenticated, user, canManageAccess } = useAuthStore()
   if (!isAuthenticated) return <Navigate to="/login" replace />
   if (roles && !roles.includes(user?.role)) return <Navigate to="/" replace />
+  // The Access Control tool is gated on the per-user permission, not a role.
+  if (requireManageAccess && !(canManageAccess || user?.role === 'super_admin')) return <Navigate to="/" replace />
   return children
 }
 
-function SR({ roles, children }) {
-  return <PrivateRoute roles={roles}>{children}</PrivateRoute>
+function SR({ roles, requireManageAccess, children }) {
+  return <PrivateRoute roles={roles} requireManageAccess={requireManageAccess}>{children}</PrivateRoute>
 }
 
 function HomeRedirect() {
@@ -106,7 +122,11 @@ function HomeRedirect() {
 
 export default function App() {
   const initAuth = useAuthStore((s) => s.initAuth)
+  const refreshMenus = useAuthStore((s) => s.refreshMenus)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   useEffect(() => { initAuth() }, [initAuth])
+  // Keep the nav fresh after reload / role / override changes.
+  useEffect(() => { if (isAuthenticated) refreshMenus() }, [isAuthenticated, refreshMenus])
 
   return (
     <Routes>
@@ -118,8 +138,11 @@ export default function App() {
         <Route path="dashboard"      element={<SR roles={['super_admin']}><SuperAdminDashboard /></SR>} />
         <Route path="schools"        element={<SR roles={['super_admin']}><SchoolList /></SR>} />
         <Route path="schools/create" element={<SR roles={['super_admin']}><CreateSchool /></SR>} />
-        <Route path="admins"         element={<SR roles={['super_admin']}><AdminList /></SR>} />
-        <Route path="admins/create"  element={<SR roles={['super_admin']}><CreateAdmin /></SR>} />
+        <Route path="school-menus"   element={<SR roles={['super_admin']}><SchoolMenuConfig /></SR>} />
+        <Route path="users"          element={<SR roles={['super_admin']}><UserList /></SR>} />
+        <Route path="users/create"   element={<SR roles={['super_admin']}><CreateUser /></SR>} />
+        <Route path="users/edit/:id" element={<SR roles={['super_admin']}><CreateUser /></SR>} />
+        <Route path="user-access"    element={<SR requireManageAccess><UserMenuOverride /></SR>} />
 
         {/* ── Students ─────────────────────────────────────────────── */}
         <Route path="students"          element={<SR roles={SCHOOL_ROLES}><StudentList /></SR>} />
@@ -168,6 +191,7 @@ export default function App() {
         <Route path="cce/bulk-marks"      element={<SR roles={SCHOOL_ROLES}><BulkMarks /></SR>} />
         <Route path="cce/remarks"         element={<SR roles={ADMIN_ONLY}><RemarkMaster /></SR>} />
         <Route path="cce/signatures"      element={<SR roles={ADMIN_ONLY}><SignatureMaster /></SR>} />
+        <Route path="cce/online-classes"  element={<SR roles={ADMIN_ONLY}><OnlineClasses /></SR>} />
 
         {/* ── CCE — Subject Allocation ─────────────────────────────── */}
         <Route path="cce/class-allocation"   element={<SR roles={ADMIN_ONLY}><ClassAllocation /></SR>} />
@@ -190,6 +214,24 @@ export default function App() {
         {/* ── Report Card ──────────────────────────────────────────── */}
         <Route path="report-card/generate" element={<SR roles={SCHOOL_ROLES}><GenerateReportCard /></SR>} />
         <Route path="report-card/bulk"     element={<SR roles={SCHOOL_ROLES}><BulkReportCards /></SR>} />
+
+        {/* ── Library ──────────────────────────────────────────────── */}
+        <Route path="library/books"       element={<SR roles={ADMIN_ONLY}><LibraryBooks /></SR>} />
+        <Route path="library/copies"      element={<SR roles={ADMIN_ONLY}><LibraryCopies /></SR>} />
+        <Route path="library/members"     element={<SR roles={SCHOOL_ROLES}><LibraryMembers /></SR>} />
+        <Route path="library/circulation" element={<SR roles={SCHOOL_ROLES}><LibraryCirculation /></SR>} />
+        <Route path="library/reservations" element={<SR roles={SCHOOL_ROLES}><LibraryReservations /></SR>} />
+        <Route path="library/fines"       element={<SR roles={SCHOOL_ROLES}><LibraryFines /></SR>} />
+        <Route path="library/policy"      element={<SR roles={ADMIN_ONLY}><LibraryPolicy /></SR>} />
+        <Route path="library/ebooks"      element={<SR roles={SCHOOL_ROLES}><LibraryEbooks /></SR>} />
+        <Route path="library/masters/authors"    element={<SR roles={ADMIN_ONLY}><LibraryMaster kind="authors" /></SR>} />
+        <Route path="library/masters/publishers" element={<SR roles={ADMIN_ONLY}><LibraryMaster kind="publishers" /></SR>} />
+        <Route path="library/masters/categories" element={<SR roles={ADMIN_ONLY}><LibraryMaster kind="categories" /></SR>} />
+        <Route path="library/masters/languages"  element={<SR roles={ADMIN_ONLY}><LibraryMaster kind="languages" /></SR>} />
+        <Route path="library/masters/racks"      element={<SR roles={ADMIN_ONLY}><LibraryMaster kind="racks" /></SR>} />
+        <Route path="library/reports/*"   element={<SR roles={SCHOOL_ROLES}><LibraryReports /></SR>} />
+        {/* Any remaining library path falls back to a placeholder */}
+        <Route path="library/*" element={<SR roles={SCHOOL_ROLES}><LibraryPlaceholder /></SR>} />
       </Route>
     </Routes>
   )

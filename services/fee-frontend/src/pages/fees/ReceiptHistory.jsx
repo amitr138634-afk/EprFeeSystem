@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Search, Eye, Printer } from 'lucide-react'
+import { Search, Eye, Printer, Receipt } from 'lucide-react'
 import { format } from 'date-fns'
 import DataTable from '../../components/common/DataTable'
 import { feeApi } from '../../services/api'
@@ -29,22 +29,19 @@ export default function ReceiptHistory() {
     {
       key: 'payment_mode',
       label: 'Mode',
-      render: (val) => (
-        <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded text-xs capitalize">{val}</span>
-      ),
+      render: (val) => <span className="badge-gray capitalize">{val}</span>,
     },
     {
       key: 'net_amount',
       label: 'Amount',
-      render: (val) => <span className="font-semibold">₹{Number(val).toLocaleString('en-IN')}</span>,
+      render: (val) => <span className="font-semibold text-green-600">₹{Number(val).toLocaleString('en-IN')}</span>,
     },
     {
       key: 'status',
       label: 'Status',
       render: (val) => (
-        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-          val === 'paid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-        }`}>
+        <span className={val === 'paid' ? 'badge-green' : 'badge-red'}>
+          <span className={`badge-dot ${val === 'paid' ? 'bg-green-500' : 'bg-red-500'}`} />
           {val}
         </span>
       ),
@@ -54,19 +51,27 @@ export default function ReceiptHistory() {
       label: 'Actions',
       render: (_, row) => (
         <div className="flex gap-1">
-          <button className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Eye size={14} /></button>
-          <button className="p-1.5 hover:bg-gray-100 rounded text-gray-600"><Printer size={14} /></button>
+          <button className="btn-icon"><Eye size={14} /></button>
+          <button className="btn-icon"><Printer size={14} /></button>
         </div>
       ),
     },
   ]
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-800">Receipt History</h1>
+    <div className="space-y-6">
+      <div className="page-header">
+        <div className="flex items-center gap-3">
+          <div className="page-icon"><Receipt size={20} /></div>
+          <div>
+            <h1 className="page-title">Receipt History</h1>
+            <p className="page-sub">All paid fee receipts within a date range</p>
+          </div>
+        </div>
+      </div>
 
-      <div className="card p-4">
-        <div className="flex flex-wrap gap-3 mb-4">
+      <div className="card p-5">
+        <div className="flex flex-wrap gap-3">
           <div>
             <label className="form-label">From Date</label>
             <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="form-input" />
@@ -75,7 +80,7 @@ export default function ReceiptHistory() {
             <label className="form-label">To Date</label>
             <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="form-input" />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-[200px]">
             <label className="form-label">Search</label>
             <div className="relative">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -89,7 +94,9 @@ export default function ReceiptHistory() {
             </div>
           </div>
         </div>
+      </div>
 
+      <div className="table-container">
         <DataTable
           columns={columns}
           data={receipts}

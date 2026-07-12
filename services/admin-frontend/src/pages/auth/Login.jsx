@@ -33,12 +33,11 @@ export default function Login() {
     }
   }, [])
 
-  // Fetch sessions immediately on mount — no need to type/blur the email
-  // first. The backend defaults to the first registered school when no
-  // school_code is given. handleUsernameBlur refines this once the user's
-  // actual school is known (relevant once there's more than one school);
-  // the real login always re-resolves the session against the authenticated
-  // user's own school regardless, so this default is just a convenience.
+  // Sessions load once on mount and are fully independent of the
+  // username/password fields. The backend defaults to the first registered
+  // school when no school_code is given, but the real login always
+  // re-resolves the session against the authenticated user's own school
+  // server-side regardless — so this dropdown never needs to react to typing.
   useEffect(() => {
     const fetchSessions = async () => {
       try {
@@ -55,30 +54,6 @@ export default function Login() {
     fetchSessions()
   }, [])
 
-  // Refine sessions once the username/email resolves to a specific school
-  const handleUsernameBlur = async (e) => {
-    const identifier = e.target.value.trim()
-    if (!identifier) return
-    
-    try {
-      const res = await api.post('/auth/get-school-code/', { email: identifier }, { skipAuth: true })
-      const schoolCode = res.data.school_code
-      console.log('Got school code:', schoolCode)
-
-      // Fetch sessions for this school
-      const sessionsRes = await api.get(`/students/sessions/?school_code=${schoolCode}`, { skipAuth: true })
-      const sessionData = Array.isArray(sessionsRes.data) ? sessionsRes.data : (sessionsRes.data.results || [])
-      setSessions(sessionData)
-      
-      if (sessionData.length > 0) {
-        setSelectedSession(sessionData[0].id)
-      }
-    } catch (err) {
-      console.error('Failed to fetch school or sessions:', err)
-      setSessions([])
-    }
-  }
-
   const onSubmit = async (data) => {
     setLoading(true)
     clearErrors()
@@ -91,7 +66,9 @@ export default function Login() {
       login(
         res.data.user,
         { access: res.data.access, refresh: res.data.refresh },
-        res.data.current_session
+        res.data.current_session,
+        res.data.menus || [],
+        !!res.data.can_manage_access
       )
       notify.success(`Welcome back, ${res.data.user.full_name}!`, { title: 'Signed in' })
       navigate('/')
@@ -178,7 +155,6 @@ export default function Login() {
                 className="form-input"
                 placeholder="admin@school.com"
                 {...register('email', { required: 'Required' })}
-                onBlur={handleUsernameBlur}
               />
               {errors.email && <p className="form-error">{errors.email.message}</p>}
             </div>

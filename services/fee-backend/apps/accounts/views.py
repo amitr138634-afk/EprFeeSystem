@@ -39,6 +39,19 @@ class ProfileView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 
+class EffectiveMenusView(APIView):
+    """Current user's effective Fees-Panel menu tree — re-fetched on reload /
+    after role/override changes. Tenant context is set by TenantMiddleware."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from django.conf import settings
+        from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
+        menus = compute_effective_menus(request.user.id, settings.RBAC_PANEL)
+        cma = can_manage_access(request.user.id, settings.RBAC_PANEL)
+        return Response({'menus': menus, 'can_manage_access': cma})
+
+
 class ChangePasswordView(APIView):
     def post(self, request):
         serializer = ChangePasswordSerializer(data=request.data)

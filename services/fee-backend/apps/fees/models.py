@@ -144,22 +144,23 @@ class StudentFeeHeadMonthDiscount(models.Model):
         ('feb', 'February'), ('mar', 'March'),
     ]
 
-    student_id = models.IntegerField()
-    head_number = models.IntegerField()  # 1-20, maps to StudentFeeDetail's head{N}_{month}
+    stu_id = models.IntegerField()  # References students.id (Student table PK)
+    head_number = models.IntegerField()  # 1-20 maps to StudentFeeDetail's head{N}_{month}; -1 = Transport (tp_{month})
     month = models.CharField(max_length=3, choices=MONTH_CHOICES)
+    actual_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # due amount this discount was computed against, at save time
     discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     session = models.CharField(max_length=20)
     remarks = models.CharField(max_length=200, blank=True)
-    created_by = models.IntegerField(null=True, blank=True)
+    created_by = models.IntegerField(null=True, blank=True)  # user id who applied the discount
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'student_fee_head_month_discounts'
-        unique_together = ['student_id', 'head_number', 'month', 'session']
+        unique_together = ['stu_id', 'head_number', 'month', 'session']
 
     def __str__(self):
-        return f'Student {self.student_id} - head{self.head_number} - {self.month} - ₹{self.discount_amount}'
+        return f'Student {self.stu_id} - head{self.head_number} - {self.month} - ₹{self.discount_amount}'
 
 
 class FeeReceipt(models.Model):
@@ -430,6 +431,7 @@ class FeePaid(models.Model):
     head20 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    transport_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  # Transport (tp_{month}) portion of this payment
     mode = models.CharField(max_length=20, choices=PAYMENT_MODE_CHOICES)
     rec_no = models.CharField(max_length=50, unique=True)
     trans_id = models.CharField(max_length=100, blank=True, null=True)
@@ -735,6 +737,22 @@ class StudentFeeDetail(models.Model):
     head20_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     head20_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
+    # Transport - Months (dedicated columns, separate from head1-20; populated
+    # by Apply Transport from the chosen stop's monthly_fee, independent of
+    # whether the class has a 'Transport' fee head configured)
+    tp_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tp_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -755,3 +773,111 @@ class StudentFeeDetail(models.Model):
         """
         return f'head{head_number}_{month_abbr}'
 
+
+class DiscountCategory(models.Model):
+    """Configure Discount Heads — a named discount category (e.g. 'Staff
+    Ward', 'Sibling Discount') with a per-fee-head rule: each head can have
+    its own type (percent/amount) and value. Selecting this category on a
+    student's Apply Discount page applies each head's rule (percent of that
+    head's due, or a flat amount) across the relevant months — written into
+    the existing StudentFeeHeadMonthDiscount store, same as a manual entry.
+    """
+    TYPE_CHOICES = [('percent', 'Percent'), ('amount', 'Amount')]
+
+    name = models.CharField(max_length=100)
+    session = models.CharField(max_length=20, blank=True)
+    status = models.BooleanField(default=True)
+
+    head1_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head1_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head2_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head2_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head3_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head3_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head4_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head4_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head5_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head5_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head6_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head6_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head7_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head7_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head8_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head8_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head9_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head9_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head10_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head10_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head11_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head11_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head12_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head12_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head13_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head13_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head14_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head14_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head15_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head15_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head16_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head16_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head17_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head17_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head18_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head18_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head19_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head19_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head20_type = models.CharField(max_length=10, choices=TYPE_CHOICES, blank=True, null=True)
+    head20_value = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'discount_categories'
+        ordering = ['name']
+
+    def __str__(self):
+        return f'{self.name} ({self.session})'
+
+
+
+class ActivityLog(models.Model):
+    """Tenant-scoped audit log — every meaningful user action in the fee panel."""
+    ACTION_CREATE = 'create'
+    ACTION_UPDATE = 'update'
+    ACTION_DELETE = 'delete'
+    ACTION_VIEW   = 'view'
+    ACTION_PRINT  = 'print'
+    ACTION_EXPORT = 'export'
+    ACTION_LOGIN  = 'login'
+    ACTION_PAY    = 'payment'
+
+    ACTION_CHOICES = [
+        (ACTION_CREATE, 'Created'),
+        (ACTION_UPDATE, 'Updated'),
+        (ACTION_DELETE, 'Deleted'),
+        (ACTION_VIEW,   'Viewed'),
+        (ACTION_PRINT,  'Printed'),
+        (ACTION_EXPORT, 'Exported'),
+        (ACTION_LOGIN,  'Login'),
+        (ACTION_PAY,    'Payment'),
+    ]
+
+    user_id    = models.IntegerField(default=0)
+    user_name  = models.CharField(max_length=200, blank=True)
+    user_role  = models.CharField(max_length=50, blank=True)
+    action     = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    module     = models.CharField(max_length=100)          # Fee, Student, Transport, Frontdesk …
+    sub_module = models.CharField(max_length=100, blank=True)  # HalfDay, Receipt, BookSet …
+    description = models.TextField()                        # human-readable sentence
+    record_id  = models.IntegerField(null=True, blank=True)
+    record_name = models.CharField(max_length=300, blank=True)  # student name / receipt no / …
+    ip_address = models.CharField(max_length=45, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'activity_logs'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.user_name} {self.action} {self.module} @ {self.created_at:%Y-%m-%d %H:%M}'

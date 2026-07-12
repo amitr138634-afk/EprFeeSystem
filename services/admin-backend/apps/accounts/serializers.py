@@ -101,7 +101,26 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         data = super().validate(attrs)
         if not self.user.is_active:
             raise serializers.ValidationError({'detail': 'Account is inactive.'})
-        
+
+        # Panel-access gate: both backends share the same credentials/JWT, so a
+        # valid login is NOT enough — a non-super-admin must have a UserRole for
+        # THIS service's panel, else they cannot sign into this panel at all.
+        if self.user.role != 'super_admin':
+            from django.conf import settings
+            from utils.tenant import set_current_tenant
+            from apps.rbac_tenant.models import UserRole
+            alias = session_db_alias(self.user)
+            if alias:
+                set_current_tenant(alias)
+            has_access = UserRole.objects.filter(
+                user_id=self.user.id, panel=settings.RBAC_PANEL
+            ).exists()
+            if not has_access:
+                panel_name = 'Fees Panel' if settings.RBAC_PANEL == 'fees' else 'Admin Panel'
+                raise serializers.ValidationError(
+                    {'detail': f'You do not have access to the {panel_name}.', 'code': 'no_panel_access'}
+                )
+
         school_name = ''
         if self.user.school_id:
             try:
@@ -140,6 +159,24 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         except Exception:
             data['current_session'] = None
             data['available_sessions'] = []
+
+        # Resolve this panel's effective menus for the nav. Own try/except so a
+        # menu-resolution failure never affects session resolution or the login
+        # itself; fail closed to an empty nav rather than crashing.
+        data['menus'] = []
+        data['can_manage_access'] = False
+        try:
+            from django.conf import settings
+            from utils.tenant import set_current_tenant
+            from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
+            alias = session_db_alias(self.user)  # ensures the school DB is registered
+            if alias:
+                set_current_tenant(alias)  # tenant-routed RBAC models read this; middleware clears it at request end
+                data['menus'] = compute_effective_menus(self.user.id, settings.RBAC_PANEL)
+                data['can_manage_access'] = can_manage_access(self.user.id, settings.RBAC_PANEL)
+        except Exception:
+            data['menus'] = []
+            data['can_manage_access'] = False
 
         return data
 
@@ -207,3 +244,117 @@ class CreateSchoolAdminSerializer(serializers.ModelSerializer):
 class ChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(required=True)
     new_password = serializers.CharField(required=True, min_length=8)
+
+
+class SuperAdminCreateUserSerializer(serializers.Serializer):
+    """Super Admin creates a user for any school with explicit panel access and
+    per-panel role(s). Writes the central User row + the tenant UserRole row(s).
+
+    Panel access: 'admin', 'fees', or both. A 'Both' user gets one admin-panel
+    role and one fees-panel role (two UserRole rows). Backend API enforcement
+    still uses the legacy flat `role` for now (deferred per plan), so we set a
+    sensible legacy role: 'school_admin' if the user has admin-panel access,
+    else 'staff'.
+    """
+    school_id = serializers.IntegerField()
+    first_name = serializers.CharField(max_length=100)
+    last_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    username = serializers.CharField(max_length=50)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    password = serializers.CharField(write_only=True, min_length=8)
+    panels = serializers.ListField(child=serializers.ChoiceField(choices=['admin', 'fees']), allow_empty=False)
+    # Roles are optional (default visibility is all school-active menus regardless).
+    admin_role_id = serializers.IntegerField(required=False, allow_null=True)
+    fees_role_id = serializers.IntegerField(required=False, allow_null=True)
+    # 'Access Control' permission: may this user manage other users' menu access?
+    can_manage_access = serializers.BooleanField(required=False, default=False)
+
+    def validate_school_id(self, value):
+        from apps.schools.models import School
+        if not School.objects.filter(pk=value).exists():
+            raise serializers.ValidationError('School does not exist.')
+        return value
+
+    def validate_username(self, value):
+        if User.objects.filter(username=value).exists():
+            raise serializers.ValidationError('Username already in use.')
+        return value
+
+    def validate(self, attrs):
+        from apps.rbac.models import Role
+        panels = set(attrs['panels'])
+
+        # Roles are optional; if one is supplied it must match the panel.
+        rid = attrs.get('admin_role_id')
+        if rid and not Role.objects.filter(id=rid, panel='admin').exists():
+            raise serializers.ValidationError({'admin_role_id': 'Not a valid admin-panel role.'})
+        rid = attrs.get('fees_role_id')
+        if rid and not Role.objects.filter(id=rid, panel='fees').exists():
+            raise serializers.ValidationError({'fees_role_id': 'Not a valid fees-panel role.'})
+
+        email = (attrs.get('email') or '').strip()
+        if email and User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError({'email': 'Email already in use.'})
+        return attrs
+
+    def create(self, validated_data):
+        import logging
+        from django.db import transaction
+        from utils.tenant import register_school_database, set_current_tenant, clear_current_tenant
+        from apps.rbac_tenant.models import UserRole
+        logger = logging.getLogger(__name__)
+
+        panels = set(validated_data['panels'])
+        school_id = validated_data['school_id']
+        email = (validated_data.get('email') or '').strip() or f"{validated_data['username']}@school{school_id}.local"
+        legacy_role = 'school_admin' if 'admin' in panels else 'staff'
+
+        # 1. Central user row.
+        with transaction.atomic(using='default'):
+            user = User(
+                email=email,
+                username=validated_data['username'],
+                first_name=validated_data['first_name'],
+                last_name=validated_data.get('last_name', ''),
+                role=legacy_role,
+                school_id=school_id,
+                is_active=True,
+            )
+            user.set_password(validated_data['password'])
+            user.save(using='default')
+
+        # 2. Tenant UserRole rows. No true cross-DB atomicity — on failure,
+        #    compensate by deleting the central user we just created.
+        try:
+            set_current_tenant(register_school_database(school_id))
+            can_manage = bool(validated_data.get('can_manage_access'))
+            if 'admin' in panels:
+                UserRole.objects.create(
+                    user_id=user.id, role_id=validated_data.get('admin_role_id'), panel='admin',
+                    can_manage_access=can_manage,
+                )
+            if 'fees' in panels:
+                UserRole.objects.create(
+                    user_id=user.id, role_id=validated_data.get('fees_role_id'), panel='fees',
+                )
+        except Exception as exc:
+            clear_current_tenant()
+            try:
+                User.objects.using('default').filter(id=user.id).delete()
+            except Exception:
+                logger.error('RBAC: failed to roll back central user %s after tenant write error', user.id)
+            raise serializers.ValidationError({'detail': f'Could not assign roles: {exc}. User was not created.'})
+        finally:
+            clear_current_tenant()
+
+        self._created_user = user
+        return user
+
+    def to_representation(self, instance):
+        return {
+            'id': instance.id,
+            'username': instance.username,
+            'full_name': instance.full_name,
+            'school_id': instance.school_id,
+            'panels': self.validated_data.get('panels', []),
+        }

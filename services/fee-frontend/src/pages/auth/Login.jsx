@@ -33,12 +33,11 @@ export default function Login() {
     }
   }, [])
 
-  // Fetch sessions immediately on mount — no need to type/blur the email
-  // first. The backend defaults to the first registered school when no
-  // school_code is given. handleUsernameBlur refines this once the user's
-  // actual school is known (relevant once there's more than one school);
-  // the real login always re-resolves the session against the authenticated
-  // user's own school regardless, so this default is just a convenience.
+  // Sessions load once on mount and are fully independent of the
+  // username/password fields. The backend defaults to the first registered
+  // school when no school_code is given, but the real login always
+  // re-resolves the session against the authenticated user's own school
+  // server-side regardless — so this dropdown never needs to react to typing.
   useEffect(() => {
     const fetchSessions = async () => {
       try {
@@ -53,23 +52,6 @@ export default function Login() {
     fetchSessions()
   }, [])
 
-  // Resolve the user's school from their username/email, then load that school's
-  // sessions. The DB has no tenant context before login, so we route by school_code.
-  const handleUsernameBlur = async (e) => {
-    const identifier = e.target.value.trim()
-    if (!identifier) return
-    try {
-      const { data } = await authApi.getSchoolCode({ email: identifier })
-      const res = await api.get(`/masters/sessions/?school_code=${data.school_code}`, { skipAuth: true })
-      const sessionData = Array.isArray(res.data) ? res.data : (res.data.results || [])
-      setSessions(sessionData)
-      if (sessionData.length > 0) setSelectedSession(sessionData[0].id)
-    } catch (err) {
-      console.error('Failed to load school/sessions:', err)
-      setSessions([])
-    }
-  }
-
   const onSubmit = async (data) => {
     setLoading(true)
     clearErrors()
@@ -83,7 +65,7 @@ export default function Login() {
       // Extract current_session from response so it's the active working session.
       const currentSession = res.data.current_session || null
 
-      login(res.data.user, { access: res.data.access, refresh: res.data.refresh }, currentSession)
+      login(res.data.user, { access: res.data.access, refresh: res.data.refresh }, currentSession, res.data.menus || [])
       notify.success(`Welcome back, ${res.data.user.full_name}!`, { title: 'Signed in' })
       navigate('/')
     } catch (err) {
@@ -169,7 +151,6 @@ export default function Login() {
                 className="form-input"
                 placeholder="admin@school.com"
                 {...register('email', { required: 'Required' })}
-                onBlur={handleUsernameBlur}
               />
               {errors.email && <p className="form-error">{errors.email.message}</p>}
             </div>

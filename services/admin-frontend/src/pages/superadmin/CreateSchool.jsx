@@ -29,7 +29,7 @@ export default function CreateSchool() {
         </button>
         <div>
           <h1 className="text-xl font-bold text-gray-800">Create New School</h1>
-          <p className="text-sm text-gray-500">Register a new school with admin credentials</p>
+          <p className="text-sm text-gray-500">Register a new school. Add its users (incl. admins) afterwards via Create User.</p>
         </div>
       </div>
 
@@ -59,45 +59,6 @@ export default function CreateSchool() {
                 {errors[f.name] && <p className="text-red-500 text-xs mt-1">{errors[f.name].message}</p>}
               </div>
             ))}
-          </div>
-        </div>
-
-        <div className="card p-5">
-          <h3 className="font-semibold text-gray-700 mb-4">School Admin Credentials</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="form-label">First Name <span className="text-red-500">*</span></label>
-              <input className="form-input" {...register('admin_first_name', { required: 'Required' })} />
-            </div>
-            <div>
-              <label className="form-label">Last Name <span className="text-red-500">*</span></label>
-              <input className="form-input" {...register('admin_last_name', { required: 'Required' })} />
-            </div>
-            <div>
-              <label className="form-label">Admin Email <span className="text-red-500">*</span></label>
-              <input type="email" className="form-input" {...register('admin_email', { required: 'Required' })} />
-            </div>
-            <div>
-              <label className="form-label">
-                Username <span className="text-red-500">*</span>
-                <span className="text-gray-400 font-normal text-xs ml-1">(login ID)</span>
-              </label>
-              <input
-                className="form-input"
-                placeholder="e.g. principal_demo"
-                {...register('admin_username', {
-                  required: 'Username is required',
-                  pattern: { value: /^[a-zA-Z0-9_]+$/, message: 'Only letters, numbers, underscore' },
-                })}
-              />
-              {errors.admin_username && <p className="text-red-500 text-xs mt-1">{errors.admin_username.message}</p>}
-            </div>
-            <div className="col-span-2 grid grid-cols-2 gap-4">
-              <div>
-                <label className="form-label">Password <span className="text-red-500">*</span></label>
-                <input type="password" className="form-input" {...register('admin_password', { required: 'Required', minLength: { value: 8, message: 'Min 8 characters' } })} />
-              </div>
-            </div>
           </div>
         </div>
 

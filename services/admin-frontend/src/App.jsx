@@ -81,6 +81,7 @@ import EnterMarks from './pages/cce/EnterMarks'
 import BulkMarks from './pages/cce/BulkMarks'
 import RemarkMaster from './pages/cce/RemarkMaster'
 import SignatureMaster from './pages/cce/SignatureMaster'
+import OnlineClasses from './pages/cce/OnlineClasses'
 
 // School Admin — CCE / Subject Allocation
 import ClassAllocation from './pages/cce/ClassAllocation'
@@ -190,6 +191,7 @@ export default function App() {
         <Route path="cce/bulk-marks"      element={<SR roles={SCHOOL_ROLES}><BulkMarks /></SR>} />
         <Route path="cce/remarks"         element={<SR roles={ADMIN_ONLY}><RemarkMaster /></SR>} />
         <Route path="cce/signatures"      element={<SR roles={ADMIN_ONLY}><SignatureMaster /></SR>} />
+        <Route path="cce/online-classes"  element={<SR roles={ADMIN_ONLY}><OnlineClasses /></SR>} />
 
         {/* ── CCE — Subject Allocation ─────────────────────────────── */}
         <Route path="cce/class-allocation"   element={<SR roles={ADMIN_ONLY}><ClassAllocation /></SR>} />

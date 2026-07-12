@@ -105,6 +105,12 @@ const SCHOOL_ADMIN_NAV = [
           { label: 'Multiple Subject Mapping', to: '/cce/multiple-subject-mapping' },
         ],
       },
+      {
+        title: 'Online Classes',
+        items: [
+          { label: 'Online Classes', to: '/cce/online-classes' },
+        ],
+      },
     ],
   },
   {

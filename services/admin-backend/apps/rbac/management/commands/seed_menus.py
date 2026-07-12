@@ -84,6 +84,9 @@ TREE = [
             {'code': 'cce.allocation.student', 'label': 'Add Subject (Student)', 'url_path': '/cce/student-subjects'},
             {'code': 'cce.allocation.multiple', 'label': 'Multiple Subject Mapping', 'url_path': '/cce/multiple-subject-mapping'},
         ]},
+        {'code': 'cce.online', 'label': 'Online Classes', 'children': [
+            {'code': 'cce.online.classes', 'label': 'Online Classes', 'url_path': '/cce/online-classes'},
+        ]},
     ]},
     {'code': 'library', 'label': 'Library', 'children': [
         {'code': 'library.catalog', 'label': 'Catalog', 'children': [

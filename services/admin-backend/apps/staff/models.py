@@ -1,6 +1,41 @@
 from django.db import models
 
 
+class StaffSalaryDetail(models.Model):
+    """Detailed salary breakdown per staff member."""
+    staff         = models.OneToOneField('staff.Staff', on_delete=models.CASCADE, related_name='salary_detail')
+
+    # Earnings
+    ctc           = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    basic         = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    hra           = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    ta            = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    da            = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    actual_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Deductions
+    pf            = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    esi           = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tds           = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    other_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Net
+    net_salary    = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Bank
+    bank_name     = models.CharField(max_length=100, blank=True)
+    account_no    = models.CharField(max_length=20, blank=True)
+    ifsc_code     = models.CharField(max_length=15, blank=True)
+
+    updated_at    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'staff_salary_details'
+
+    def __str__(self):
+        return f'Salary — {self.staff}'
+
+
 class Department(models.Model):
     STATUS_CHOICES = [('active', 'Active'), ('inactive', 'Inactive')]
     

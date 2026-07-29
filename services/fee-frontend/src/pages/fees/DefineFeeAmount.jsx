@@ -210,22 +210,22 @@ export default function DefineFeeAmount() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th className="w-48">Fee Head</th>
-                  <th className="text-center w-32">Frequency</th>
+                  <th className="w-40">Fee Head</th>
+                  <th className="text-center w-28">Frequency</th>
                   {MONTH_LABELS.map((month, idx) => (
-                    <th key={idx} className="text-center w-24">{month}</th>
+                    <th key={idx} className="text-center w-28 px-1.5">{month}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {feeAmounts.map((item, index) => (
                   <tr key={index}>
-                    <td className="font-medium text-gray-900">{item.head_name}</td>
-                    <td>
+                    <td className="font-medium text-gray-900 px-2 py-2">{item.head_name}</td>
+                    <td className="px-1.5 py-2">
                       <select
                         value={item.frequency}
                         onChange={(e) => handleAmountChange(index, 'frequency', e.target.value)}
-                        className="form-select text-xs py-1.5"
+                        className="form-select text-xs py-1.5 px-2"
                       >
                         <option value="one_time">One Time</option>
                         <option value="monthly">Monthly</option>
@@ -234,14 +234,14 @@ export default function DefineFeeAmount() {
                       </select>
                     </td>
                     {MONTHS.map((month) => (
-                      <td key={month}>
+                      <td key={month} className="px-1.5 py-2">
                         <input
                           type="number"
                           min="0"
                           step="0.01"
                           value={item[month]}
                           onChange={(e) => handleAmountChange(index, month, parseFloat(e.target.value) || 0)}
-                          className="form-input text-xs py-1.5 text-right w-full"
+                          className="form-input no-spinner text-xs py-1.5 px-1.5 text-right w-full min-w-0"
                         />
                       </td>
                     ))}

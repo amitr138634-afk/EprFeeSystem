@@ -45,3 +45,4 @@ class FeeAmount(models.Model):
 
     def __str__(self):
         return f'{self.class_name} - {self.head_name} ({self.session})'
+ 

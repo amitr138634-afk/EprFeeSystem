@@ -295,3 +295,150 @@ class CoScholasticAssignment(models.Model):
 
     def __str__(self):
         return f'{self.co_scholastic_subject} - {self.class_ref} {self.section}'
+
+
+# ── Date Sheet & Academic Notices ──────────────────────────────────
+# Class / section / subject / test / department are stored denormalized as
+# display names (same convention as other admin modules) so listings never
+# need a join. Session is auto-scoped by SessionScopedMixin on the views.
+
+class DateSheet(models.Model):
+    exam_date = models.DateField()
+    class_name = models.CharField(max_length=50)
+    section_name = models.CharField(max_length=50, blank=True)
+    subject = models.CharField(max_length=100)
+    test = models.CharField(max_length=100)
+    syllabus = models.TextField(blank=True)
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'date_sheets'
+        ordering = ['-exam_date', 'id']
+
+    def __str__(self):
+        return f'{self.class_name} - {self.subject} ({self.exam_date})'
+
+
+class StudentNotice(models.Model):
+    notice_date = models.DateField()
+    class_name = models.CharField(max_length=50)
+    section_name = models.CharField(max_length=50, blank=True)
+    sender = models.CharField(max_length=150, blank=True)
+    heading = models.CharField(max_length=255)
+    message = models.TextField(blank=True)
+    attachment = models.FileField(upload_to='student_notices/', null=True, blank=True)
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'student_notices'
+        ordering = ['-notice_date', '-id']
+
+    def __str__(self):
+        return f'{self.heading} ({self.class_name})'
+
+
+class StaffNotice(models.Model):
+    notice_date = models.DateField()
+    heading = models.CharField(max_length=255)
+    department = models.CharField(max_length=100, blank=True)
+    message = models.TextField(blank=True)
+    attachment = models.FileField(upload_to='staff_notices/', null=True, blank=True)
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'staff_notices'
+        ordering = ['-notice_date', '-id']
+
+    def __str__(self):
+        return f'{self.heading} ({self.department})'
+
+
+# ── Homework ───────────────────────────────────────────────────────
+# One Homework row per (date, class, section, subject). Assigned students are
+# stored in HomeworkStudent (denormalized name/admission for display).
+
+class Homework(models.Model):
+    homework_date = models.DateField()
+    class_name = models.CharField(max_length=50)
+    section_name = models.CharField(max_length=50, blank=True)
+    subject = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    file = models.FileField(upload_to='homework/', null=True, blank=True)
+    link = models.CharField(max_length=500, blank=True)
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'homework'
+        ordering = ['-homework_date', '-id']
+
+    def __str__(self):
+        return f'{self.class_name}-{self.section_name} {self.subject} ({self.homework_date})'
+
+
+class HomeworkStudent(models.Model):
+    homework = models.ForeignKey(Homework, on_delete=models.CASCADE, related_name='assigned_students')
+    student_id = models.IntegerField()
+    student_name = models.CharField(max_length=200, blank=True)
+    admission_no = models.CharField(max_length=30, blank=True)
+
+    class Meta:
+        db_table = 'homework_students'
+        ordering = ['id']
+
+    def __str__(self):
+        return f'{self.student_name} ({self.admission_no})'
+
+
+# ── Study Material ─────────────────────────────────────────────────
+# Class -> Subject (from timetable) -> Chapter -> StudyMaterial.
+# class_name / subject stored denormalized (display names); a Chapter belongs
+# to one (class, subject); a StudyMaterial belongs to one Chapter.
+
+class Chapter(models.Model):
+    class_name = models.CharField(max_length=50)
+    subject = models.CharField(max_length=100)
+    name = models.CharField(max_length=200)
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'chapters'
+        ordering = ['class_name', 'subject', 'name']
+
+    def __str__(self):
+        return f'{self.class_name} / {self.subject} / {self.name}'
+
+
+class StudyMaterial(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('published', 'Published')]
+
+    chapter = models.ForeignKey(Chapter, on_delete=models.CASCADE, related_name='materials')
+    class_name = models.CharField(max_length=50)
+    subject = models.CharField(max_length=100)
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    content = models.TextField(blank=True)          # rich-text HTML
+    pdf = models.FileField(upload_to='study_material/pdf/', null=True, blank=True)
+    image = models.ImageField(upload_to='study_material/img/', null=True, blank=True)
+    video_link = models.CharField(max_length=500, blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='draft')
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'study_materials'
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'{self.title} ({self.class_name}/{self.subject})'

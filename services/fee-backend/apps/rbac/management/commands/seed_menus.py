@@ -20,8 +20,27 @@ from apps.rbac.models import Menu
 PANEL = 'fees'
 
 # Nested tree: each node = {code, label, [url_path], [children]}.
-# Top-level order: Frontdesk, Students, Fee Management, Transport, Settings.
+# Top-level order: Master, Frontdesk, Students, Fee Management, Transport, Administration, Certificates.
 TREE = [
+    {'code': 'master', 'label': 'Master', 'children': [
+        {'code': 'master.data', 'label': 'Master Data', 'children': [
+            {'code': 'master.data.classes', 'label': 'Class Master', 'url_path': '/masters/classes'},
+            {'code': 'master.data.sec_master', 'label': 'Sec Master', 'url_path': '/masters/sec-master'},
+            {'code': 'master.data.sections', 'label': 'Class Section Master', 'url_path': '/masters/sections'},
+            {'code': 'master.data.sessions', 'label': 'Session Master', 'url_path': '/masters/sessions'},
+            {'code': 'master.data.school_info', 'label': 'School Info', 'url_path': '/masters/school-info'},
+            {'code': 'master.data.houses', 'label': 'House Master', 'url_path': '/masters/houses'},
+            {'code': 'master.data.blood_groups', 'label': 'Blood Group Master', 'url_path': '/masters/blood-groups'},
+            {'code': 'master.data.categories', 'label': 'Category Master', 'url_path': '/masters/categories'},
+            {'code': 'master.data.religions', 'label': 'Religion Master', 'url_path': '/masters/religions'},
+            {'code': 'master.data.castes', 'label': 'Caste Master', 'url_path': '/masters/castes'},
+            {'code': 'master.data.attendance_status', 'label': 'Attendance Master', 'url_path': '/masters/attendance-status'},
+            {'code': 'master.data.certificates', 'label': 'Certificate Master', 'url_path': '/masters/certificates'},
+        ]},
+        {'code': 'master.logs', 'label': 'Activity & Audit', 'children': [
+            {'code': 'master.logs.activity', 'label': 'Activity Log', 'url_path': '/masters/activity-log'},
+        ]},
+    ]},
     {'code': 'frontdesk', 'label': 'Frontdesk', 'children': [
         {'code': 'frontdesk.halfday', 'label': 'Half Day', 'children': [
             {'code': 'frontdesk.halfday.add', 'label': 'Half Day', 'url_path': '/frontdesk/half-day/add'},
@@ -70,11 +89,6 @@ TREE = [
             {'code': 'students.reports.category', 'label': 'Category Report', 'url_path': '/students/reports/category'},
         ]},
     ]},
-    {'code': 'certificates', 'label': 'Certificates', 'children': [
-        {'code': 'certificates.character', 'label': 'Character Certificate', 'url_path': '/certificates/character'},
-        {'code': 'certificates.transfer', 'label': 'Transfer Certificate',   'url_path': '/certificates/transfer'},
-        {'code': 'certificates.bonafide', 'label': 'Bonafide Certificate',   'url_path': '/certificates/bonafide'},
-    ]},
     {'code': 'feemgmt', 'label': 'Fee Management', 'children': [
         {'code': 'feemgmt.pay', 'label': 'Collect Fee', 'children': [
             {'code': 'feemgmt.pay.payfee', 'label': 'Collect Fee', 'url_path': '/feemgmt/pay-fee'},
@@ -86,11 +100,14 @@ TREE = [
             {'code': 'feemgmt.setup.additional', 'label': 'Additional Fees',     'url_path': '/fees/setup/additional'},
             {'code': 'feemgmt.setup.deposit',    'label': 'Deposit Management',  'url_path': '/fees/setup/deposit'},
         ]},
-        {'code': 'feemgmt.books', 'label': 'Books & Stationery', 'children': [
-            {'code': 'feemgmt.books.sets',      'label': 'Book Sets',         'url_path': '/fees/books/sets'},
-            {'code': 'feemgmt.books.inventory', 'label': 'Book Inventory',    'url_path': '/fees/books/inventory'},
-            {'code': 'feemgmt.books.sell',      'label': 'Sell Books',        'url_path': '/fees/books/sell'},
-            {'code': 'feemgmt.books.receipts',  'label': 'Sales History',     'url_path': '/fees/books/receipts'},
+        {'code': 'feemgmt.inventory', 'label': 'Book Inventory', 'children': [
+            {'code': 'feemgmt.inventory.dashboard',  'label': 'Dashboard',          'url_path': '/feemgmt/inventory/dashboard'},
+            {'code': 'feemgmt.inventory.books',      'label': 'Books',              'url_path': '/feemgmt/inventory/books'},
+            {'code': 'feemgmt.inventory.categories', 'label': 'Categories',         'url_path': '/feemgmt/inventory/categories'},
+            {'code': 'feemgmt.inventory.authors',    'label': 'Authors',            'url_path': '/feemgmt/inventory/authors'},
+            {'code': 'feemgmt.inventory.publishers', 'label': 'Publishers',         'url_path': '/feemgmt/inventory/publishers'},
+            {'code': 'feemgmt.inventory.stock',      'label': 'Stock Transactions', 'url_path': '/feemgmt/inventory/stock'},
+            {'code': 'feemgmt.inventory.reports',    'label': 'Inventory Reports',  'url_path': '/feemgmt/inventory/reports'},
         ]},
         {'code': 'feemgmt.uniforms', 'label': 'Uniform Management', 'children': [
             {'code': 'feemgmt.uniforms.master',   'label': 'Uniform Items',    'url_path': '/fees/uniforms'},
@@ -103,6 +120,7 @@ TREE = [
             {'code': 'feemgmt.ledger.receipts',    'label': 'Receipt History',       'url_path': '/fees/receipts'},
             {'code': 'feemgmt.ledger.ledger',      'label': 'Student Ledger',        'url_path': '/fees/ledger'},
             {'code': 'feemgmt.ledger.defaulter',   'label': 'Defaulter Report',      'url_path': '/feemgmt/defaulter-report'},
+            {'code': 'feemgmt.ledger.discount_approvals', 'label': 'Discount Approvals', 'url_path': '/feemgmt/discount-approvals'},
         ]},
         {'code': 'feemgmt.reports', 'label': 'Reports', 'children': [
             {'code': 'feemgmt.reports.daily', 'label': 'Daily Collection', 'url_path': '/fees/reports/daily'},
@@ -138,24 +156,15 @@ TREE = [
             {'code': 'transport.listing.attendance', 'label': 'Transport Attendance', 'url_path': '/transport/attendance'},
         ]},
     ]},
-    {'code': 'master', 'label': 'Settings', 'children': [
-        {'code': 'master.data', 'label': 'Master Data', 'children': [
-            {'code': 'master.data.classes', 'label': 'Class Master', 'url_path': '/masters/classes'},
-            {'code': 'master.data.sec_master', 'label': 'Sec Master', 'url_path': '/masters/sec-master'},
-            {'code': 'master.data.sections', 'label': 'Class Section Master', 'url_path': '/masters/sections'},
-            {'code': 'master.data.sessions', 'label': 'Session Master', 'url_path': '/masters/sessions'},
-            {'code': 'master.data.school_info', 'label': 'School Info', 'url_path': '/masters/school-info'},
-            {'code': 'master.data.houses', 'label': 'House Master', 'url_path': '/masters/houses'},
-            {'code': 'master.data.blood_groups', 'label': 'Blood Group Master', 'url_path': '/masters/blood-groups'},
-            {'code': 'master.data.categories', 'label': 'Category Master', 'url_path': '/masters/categories'},
-            {'code': 'master.data.religions', 'label': 'Religion Master', 'url_path': '/masters/religions'},
-            {'code': 'master.data.castes', 'label': 'Caste Master', 'url_path': '/masters/castes'},
-            {'code': 'master.data.attendance_status', 'label': 'Attendance Master', 'url_path': '/masters/attendance-status'},
-            {'code': 'master.data.certificates', 'label': 'Certificate Master', 'url_path': '/masters/certificates'},
+    {'code': 'administration', 'label': 'Administration', 'children': [
+        {'code': 'administration.salary', 'label': 'Salary', 'children': [
+            {'code': 'administration.salary.detail', 'label': 'Salary Detail', 'url_path': '/administration/salary-detail'},
         ]},
-        {'code': 'master.logs', 'label': 'Activity & Audit', 'children': [
-            {'code': 'master.logs.activity', 'label': 'Activity Log', 'url_path': '/masters/activity-log'},
-        ]},
+    ]},
+    {'code': 'certificates', 'label': 'Certificates', 'children': [
+        {'code': 'certificates.character', 'label': 'Character Certificate', 'url_path': '/certificates/character'},
+        {'code': 'certificates.transfer', 'label': 'Transfer Certificate',   'url_path': '/certificates/transfer'},
+        {'code': 'certificates.bonafide', 'label': 'Bonafide Certificate',   'url_path': '/certificates/bonafide'},
     ]},
 ]
 

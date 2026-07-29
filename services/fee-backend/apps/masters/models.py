@@ -4,30 +4,31 @@ from django.db import models
 class ClassMaster(models.Model):
     # id auto-increment by default
     class_name = models.CharField(max_length=50, verbose_name='Class')
+    display_order = models.IntegerField(default=0, help_text='Controls list/dropdown sort order (ascending) — not alphabetical.')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
-    session = models.CharField(max_length=20)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'class_master'
-        ordering = ['class_name']
+        ordering = ['display_order', 'class_name']
 
     def __str__(self):
-        return f'{self.class_name} ({self.session})'
+        return self.class_name
 
 
 class SectionMaster(models.Model):
     """Independent Section Master - just section name and status"""
     # id auto-increment by default
     section = models.CharField(max_length=50, verbose_name='Section Name', unique=True)
+    display_order = models.IntegerField(default=0, help_text='Controls list/dropdown sort order (ascending) — not alphabetical.')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'sec_master'
-        ordering = ['section']
+        ordering = ['display_order', 'section']
 
     def __str__(self):
         return self.section
@@ -41,14 +42,13 @@ class ClassSectionMaster(models.Model):
     class_master = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='sections')
     section_master = models.ForeignKey(SectionMaster, on_delete=models.CASCADE, related_name='class_sections')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
-    session = models.CharField(max_length=20)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'class_section_master'
         ordering = ['class_master', 'section_master']
-        unique_together = ['class_master', 'section_master', 'session']  # Prevent duplicates
+        unique_together = ['class_master', 'section_master']  # Prevent duplicates (session-independent)
 
     def __str__(self):
         return f'{self.class_master.class_name} - {self.section_master.section}'
@@ -101,6 +101,8 @@ class Student(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     house = models.CharField(max_length=50, blank=True)  # HouseMaster.house_name, free text (no FK — same convention as class_name/section)
     blood_group = models.CharField(max_length=10, blank=True)  # BloodGroupMaster.name
+    tc_issue = models.CharField(max_length=5, blank=True, default='no')  # 'yes' once a Transfer Certificate has been generated
+    is_shown = models.CharField(max_length=5, blank=True, default='yes')  # flipped to 'NO' once TC issued — hide from active rosters
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -282,3 +284,146 @@ class StudentCertificate(models.Model):
         return f'Student {self.stu_id} - {self.certificate_name}'
 
 
+class TransferCertificate(models.Model):
+    """CBSE-format Transfer Certificate — one row per student (re-generatable
+    and editable, not a frozen document). Fields mirror the 23-point CBSE TC
+    format exactly (Sl. No. / Admission No. header + 23 numbered items)."""
+    stu_id = models.IntegerField(unique=True)  # References students.id
+
+    sl_no = models.CharField(max_length=20, blank=True)
+    admission_no = models.CharField(max_length=20, blank=True)  # snapshot at generation time
+
+    student_name = models.CharField(max_length=200, blank=True)
+    father_guardian_name = models.CharField(max_length=200, blank=True)
+    mother_name = models.CharField(max_length=200, blank=True)
+    nationality = models.CharField(max_length=100, blank=True, default='Indian')
+    sc_st = models.CharField(max_length=100, blank=True, default='NA')
+    first_admission_date = models.DateField(null=True, blank=True)
+    first_admission_class = models.CharField(max_length=50, blank=True)  # class name only, e.g. "VI"
+    dob_date = models.DateField(null=True, blank=True)
+    last_class_studied = models.CharField(max_length=50, blank=True)  # class name only
+    last_section_studied = models.CharField(max_length=20, blank=True)
+    last_exam_result = models.CharField(max_length=300, blank=True)
+    failed_details = models.CharField(max_length=200, blank=True, default='NA')
+    subjects_studied = models.TextField(blank=True)
+    qualified_promotion_to = models.CharField(max_length=50, blank=True)  # class name only
+    dues_paid_upto = models.CharField(max_length=100, blank=True)
+    fee_concession = models.CharField(max_length=200, blank=True, default='NO')
+    total_working_days = models.CharField(max_length=20, blank=True)
+    working_days_present = models.CharField(max_length=20, blank=True)
+    ncc_scout_guide = models.CharField(max_length=200, blank=True, default='NA')
+    games_activities = models.TextField(blank=True, default='NA')
+    general_conduct = models.CharField(max_length=100, blank=True, default='GOOD')
+    application_date = models.DateField(null=True, blank=True)
+    issue_date = models.DateField(null=True, blank=True)
+    reason_for_leaving = models.CharField(max_length=300, blank=True)
+    remarks = models.TextField(blank=True)
+
+    generated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'transfer_certificates'
+
+    def __str__(self):
+        return f'TC - {self.student_name} ({self.admission_no})'
+
+
+class CharacterCertificate(models.Model):
+    """Character Certificate — same generate/edit/view flow as
+    TransferCertificate (student search prefills it, re-generatable), but
+    fully independent: its own table, and generating one never touches the
+    Student record (no status/tc_issue flip, unlike a Transfer Certificate)."""
+    stu_id = models.IntegerField(unique=True)
+
+    name = models.CharField(max_length=200, blank=True)
+    father_name = models.CharField(max_length=200, blank=True)
+    mother_name = models.CharField(max_length=200, blank=True)
+    village = models.CharField(max_length=200, blank=True)
+    post_office = models.CharField(max_length=200, blank=True)
+    police_station = models.CharField(max_length=200, blank=True)
+    district = models.CharField(max_length=200, blank=True)
+    known_since_years = models.CharField(max_length=20, blank=True)
+    citizenship = models.CharField(max_length=100, blank=True, default='India')
+    gender = models.CharField(max_length=1, blank=True, default='M')  # M/F — drives he/she wording
+    issue_date = models.DateField(null=True, blank=True)
+    remarks = models.TextField(blank=True)
+
+    generated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'character_certificate'
+
+    def __str__(self):
+        return f'Character Certificate - {self.name}'
+
+
+class BonafideCertificate(models.Model):
+    """Bonafide Certificate — same generate/edit/view flow as
+    TransferCertificate, own table, never touches the Student record."""
+    stu_id = models.IntegerField(unique=True)
+
+    name = models.CharField(max_length=200, blank=True)
+    guardian_name = models.CharField(max_length=200, blank=True)
+    gender = models.CharField(max_length=1, blank=True, default='M')
+    roll_no = models.CharField(max_length=50, blank=True)
+    class_course = models.CharField(max_length=100, blank=True)
+    academic_year = models.CharField(max_length=20, blank=True)
+    purpose = models.CharField(max_length=300, blank=True)
+    issue_date = models.DateField(null=True, blank=True)
+    remarks = models.TextField(blank=True)
+
+    generated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'bonafide_certificate'
+
+    def __str__(self):
+        return f'Bonafide Certificate - {self.name}'
+
+
+class SiblingGroup(models.Model):
+    """A group of students who are siblings — auto-detected (matching
+    father's + mother's name) or created manually regardless of parent
+    names. group_code is a stable human-readable identifier."""
+    group_code = models.CharField(max_length=20, unique=True, editable=False)  # auto: SIB-000001
+    created_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'sibling_groups'
+        ordering = ['-updated_at']
+
+    def save(self, *args, **kwargs):
+        if not self.group_code:
+            last = SiblingGroup.objects.order_by('-id').first()
+            next_id = (last.id + 1) if last else 1
+            self.group_code = f'SIB-{next_id:06d}'
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.group_code
+
+
+class SiblingMember(models.Model):
+    """One student's membership in a sibling group. stu_id is unique across
+    ALL groups — a student can belong to at most one sibling group."""
+    group = models.ForeignKey(SiblingGroup, on_delete=models.CASCADE, related_name='members')
+    stu_id = models.IntegerField(unique=True)
+    added_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'sibling_members'
+
+    def __str__(self):
+        return f'{self.group.group_code} - student {self.stu_id}'
+
+
+ 

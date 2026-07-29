@@ -101,8 +101,8 @@ class StudentStrengthView(APIView):
         )
 
         # `class_name` above is the raw ClassMaster id grouped from the Student
-        # table — resolve each to its display name via ClassMaster.
-        classes = ClassMaster.objects.filter(session=session) if session else ClassMaster.objects.all()
+        # table — resolve each to its display name via ClassMaster (global).
+        classes = ClassMaster.objects.all()
         class_names = {str(c.id): c.class_name for c in classes}
 
         results = []

@@ -23,6 +23,10 @@ export default function FeeHeads() {
     queryFn: () => feeApi.heads().then(r => r.data.results || r.data)
   })
 
+  // Fee Heads is one-row-per-session — once a session has an entry, the only
+  // way to change it is Edit, so "Add" should take the user straight there.
+  const existingForActiveSession = feeHeads.find(h => h.session === activeSession)
+
   const createMutation = useMutation({
     mutationFn: (data) => feeApi.createHead(data),
     onSuccess: () => {
@@ -30,7 +34,7 @@ export default function FeeHeads() {
       toast.success('Fee heads created successfully!')
       resetForm()
     },
-    onError: (error) => toast.error(error.response?.data?.message || 'Failed to create fee heads'),
+    onError: (error) => toast.error(error.response?.data?.detail || error.response?.data?.message || 'Failed to create fee heads'),
   })
 
   const updateMutation = useMutation({
@@ -96,14 +100,30 @@ export default function FeeHeads() {
             <p className="page-sub">Configure fee head names for the session</p>
           </div>
         </div>
-        <button onClick={() => setShowForm(!showForm)} className="btn-primary">
-          {showForm ? <X size={16} /> : <Plus size={16} />} {showForm ? 'Cancel' : 'Add Fee Heads'}
+        <button
+          onClick={() => {
+            if (!showForm && existingForActiveSession) {
+              handleEdit(existingForActiveSession)
+            } else {
+              setShowForm(!showForm)
+              if (showForm) resetForm()
+            }
+          }}
+          className="btn-primary"
+        >
+          {showForm ? <X size={16} /> : existingForActiveSession ? <Pencil size={16} /> : <Plus size={16} />}
+          {showForm ? 'Cancel' : existingForActiveSession ? 'Edit Fee Heads' : 'Add Fee Heads'}
         </button>
       </div>
 
       {showForm && (
         <div className="card p-5 space-y-6 border-l-4 border-l-green-600">
           <h2 className="section-title mb-0">{editingId ? 'Edit Fee Heads' : 'Add New Fee Heads'}</h2>
+          {!editingId && (
+            <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Fee heads can only be entered once per session — this session's heads will be locked to editing after you save.
+            </p>
+          )}
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="max-w-xs">
               <label className="form-label">Session *</label>
@@ -113,8 +133,12 @@ export default function FeeHeads() {
                 onChange={(e) => setFormData({ ...formData, session: e.target.value })}
                 className="form-input"
                 placeholder="e.g., 2024-25"
+                disabled={!editingId}
                 required
               />
+              {!editingId && (
+                <p className="text-xs text-gray-400 mt-1">Locked to your active session — the server assigns it automatically.</p>
+              )}
             </div>
 
             <div>

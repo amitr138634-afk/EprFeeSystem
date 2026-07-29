@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { masterApi } from '../../services/api'
-import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
 import { Plus, Pencil, Trash2, Save, X, GraduationCap } from 'lucide-react'
 
+// Pull the friendliest message out of a DRF error response.
+const errMsg = (error, fallback) => {
+  const d = error.response?.data
+  if (d?.class_name) return Array.isArray(d.class_name) ? d.class_name[0] : d.class_name
+  return d?.message || d?.detail || fallback
+}
+
 export default function ClassMaster() {
   const queryClient = useQueryClient()
-  const activeSession = useAuthStore(s => s.currentSession?.session_year) || ''
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [formData, setFormData] = useState({
-    class_name: '',
-    session: activeSession,
-    status: true
-  })
+  const [formData, setFormData] = useState({ class_name: '', display_order: 0, status: true })
 
   const { data: classes = [], isLoading } = useQuery({
     queryKey: ['class-master'],
@@ -28,7 +29,7 @@ export default function ClassMaster() {
       toast.success('Class created successfully!')
       resetForm()
     },
-    onError: (error) => toast.error(error.response?.data?.message || 'Failed to create class'),
+    onError: (error) => toast.error(errMsg(error, 'Failed to create class')),
   })
 
   const updateMutation = useMutation({
@@ -38,7 +39,7 @@ export default function ClassMaster() {
       toast.success('Class updated successfully!')
       resetForm()
     },
-    onError: (error) => toast.error(error.response?.data?.message || 'Failed to update class'),
+    onError: (error) => toast.error(errMsg(error, 'Failed to update class')),
   })
 
   const deleteMutation = useMutation({
@@ -60,13 +61,13 @@ export default function ClassMaster() {
   })
 
   const resetForm = () => {
-    setFormData({ class_name: '', session: activeSession, status: true })
+    setFormData({ class_name: '', display_order: 0, status: true })
     setShowForm(false)
     setEditingId(null)
   }
 
   const handleEdit = (cls) => {
-    setFormData({ class_name: cls.class_name, session: cls.session, status: cls.status })
+    setFormData({ class_name: cls.class_name, display_order: cls.display_order ?? 0, status: cls.status })
     setEditingId(cls.id)
     setShowForm(true)
   }
@@ -100,7 +101,7 @@ export default function ClassMaster() {
         <div className="card p-5 space-y-4 border-l-4 border-l-green-600">
           <h2 className="section-title mb-0">{editingId ? 'Edit Class' : 'Add New Class'}</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="form-label">Class Name *</label>
                 <input
@@ -114,14 +115,14 @@ export default function ClassMaster() {
                 />
               </div>
               <div>
-                <label className="form-label">Session *</label>
+                <label className="form-label">Order</label>
                 <input
-                  type="text"
-                  value={formData.session}
-                  onChange={(e) => setFormData({ ...formData, session: e.target.value })}
+                  type="number"
+                  value={formData.display_order}
+                  onChange={(e) => setFormData({ ...formData, display_order: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })}
                   className="form-input"
-                  placeholder="e.g., 2024-25"
-                  required
+                  placeholder="Sort order (e.g. 1, 2, 3...)"
+                  min="0"
                 />
               </div>
             </div>
@@ -145,7 +146,7 @@ export default function ClassMaster() {
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th className="w-14">S.No</th><th>Class Name</th><th>Session</th><th className="text-center">Status</th><th className="text-center">Actions</th></tr>
+            <tr><th className="w-14">S.No</th><th>Class Name</th><th className="text-center">Order</th><th className="text-center">Status</th><th className="text-center">Actions</th></tr>
           </thead>
           <tbody>
             {isLoading && <tr><td colSpan={5} className="text-center py-8 text-gray-400">Loading...</td></tr>}
@@ -154,7 +155,7 @@ export default function ClassMaster() {
               <tr key={cls.id}>
                 <td className="text-gray-400">{index + 1}</td>
                 <td className="font-medium text-gray-900">{cls.class_name}</td>
-                <td>{cls.session}</td>
+                <td className="text-center text-gray-600">{cls.display_order ?? 0}</td>
                 <td className="text-center">
                   <button onClick={() => toggleStatusMutation.mutate(cls.id)} className={cls.status ? 'badge-green' : 'badge-gray'}>
                     <span className={`badge-dot ${cls.status ? 'bg-green-500' : 'bg-gray-400'}`} />

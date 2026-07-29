@@ -43,6 +43,7 @@ urlpatterns = [
     path('admission-queries/<int:pk>/', views.AdmissionQueryDetailView.as_view(), name='admission-query-detail'),
     path('admission-queries/<int:pk>/status/', views.AdmissionQueryStatusUpdateView.as_view(), name='admission-query-status'),
     path('admission-queries/pay-registration/', views.PayRegistrationFeeView.as_view(), name='pay-registration-fee'),
+    path('admission-queries/cancelled/', views.CancelledAdmissionsReportView.as_view(), name='cancelled-admissions'),
     path('admission-queries/<int:pk>/receipt/', views.RegistrationReceiptView.as_view(), name='registration-receipt'),
     path('admission-queries/<int:pk>/approve/', views.ApproveAdmissionView.as_view(), name='approve-admission'),
     path('admission-queries/<int:pk>/unapprove/', views.UnapproveAdmissionView.as_view(), name='unapprove-admission'),
@@ -60,19 +61,49 @@ urlpatterns = [
     path('students/by-class/', views.StudentsByClassView.as_view(), name='students-by-class'),
     path('students/promote-class/', views.PromoteStudentsView.as_view(), name='promote-students'),
     path('students/change-section/', views.ChangeSectionView.as_view(), name='change-section'),
+
+    # Sibling Management
+    path('siblings/', views.SiblingGroupListView.as_view(), name='sibling-list'),
+    path('siblings/generate/', views.GenerateSiblingsView.as_view(), name='sibling-generate'),
+    path('siblings/<int:group_id>/', views.SiblingGroupDetailView.as_view(), name='sibling-detail'),
     path('students/<int:student_id>/pay/', views.PayStudentFeeView.as_view(), name='student-pay-fee'),
     path('students/<int:student_id>/detail/', views.StudentDetailUpdateView.as_view(), name='student-detail-update'),
     path('students/<int:student_id>/certificates/', views.StudentCertificateView.as_view(), name='student-certificates'),
+    path('students/<int:student_id>/transfer-certificate/', views.TransferCertificateView.as_view(), name='student-transfer-certificate'),
+    path('transfer-certificates/', views.TransferCertificateListView.as_view(), name='transfer-certificate-list'),
+    path('students/tc-issued/', views.TcIssuedReportView.as_view(), name='tc-issued-report'),
+    path('students/<int:student_id>/character-certificate/', views.CharacterCertificateView.as_view(), name='student-character-certificate'),
+    path('character-certificates/', views.CharacterCertificateListView.as_view(), name='character-certificate-list'),
+    path('students/<int:student_id>/bonafide-certificate/', views.BonafideCertificateView.as_view(), name='student-bonafide-certificate'),
+    path('bonafide-certificates/', views.BonafideCertificateListView.as_view(), name='bonafide-certificate-list'),
 
     # Per-head, per-month discounts
     path('discounts/monthly/', views.StudentFeeHeadMonthDiscountView.as_view(), name='student-monthly-discount'),
+    path('discounts/approvals/', views.DiscountApprovalListView.as_view(), name='discount-approval-list'),
+    path('discounts/approvals/<int:pk>/action/', views.DiscountApprovalActionView.as_view(), name='discount-approval-action'),
+    path('discounts/report/', views.DiscountReportView.as_view(), name='discount-report'),
 
     # Fee Management — Summary & Transactions
     path('summary/', views.FeeSummaryView.as_view(), name='fee-summary'),
     path('summary/head-names/', views.FeeHeadNamesView.as_view(), name='fee-summary-head-names'),
     path('transactions/', views.FeeTransactionView.as_view(), name='fee-transactions'),
     path('defaulters/period/', views.PeriodDefaulterView.as_view(), name='fee-defaulters-period'),
+    path('defaulters/datewise/', views.DateWiseDefaulterView.as_view(), name='fee-defaulters-datewise'),
+
+    # Student Ledger
+    path('ledger/', views.StudentLedgerListView.as_view(), name='student-ledger-list'),
+    path('ledger/<int:student_id>/', views.StudentLedgerDetailView.as_view(), name='student-ledger-detail'),
     path('bill/students/', views.FeeBillStudentsView.as_view(), name='fee-bill-students'),
     path('dashboard/', views.FeeDashboardView.as_view(), name='fee-dashboard'),
     path('activity-log/', views.ActivityLogView.as_view(), name='activity-log'),
+
+    # Staff salary (reads admin-backend's tables via managed=False models)
+    path('staff/departments/', views.StaffDepartmentListView.as_view(), name='staff-departments'),
+    path('staff/salary/', views.StaffSalaryView.as_view(), name='staff-salary-list'),
+    path('staff/salary/<int:staff_id>/', views.StaffSalaryView.as_view(), name='staff-salary-save'),
+
+    # Razorpay online payment
+    path('online-payment/create-order/', views.RazorpayCreateOrderView.as_view(), name='razorpay-create-order'),
+    path('online-payment/verify/',       views.RazorpayVerifyPaymentView.as_view(), name='razorpay-verify'),
+    path('online-payment/list/',         views.FeePaidOnlineListView.as_view(), name='fee-paid-online-list'),
 ]

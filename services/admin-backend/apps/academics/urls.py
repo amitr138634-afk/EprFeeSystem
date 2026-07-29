@@ -33,6 +33,24 @@ urlpatterns = [
     path('marks-feeding/subjects/', views.MarksFeedingSubjectsView.as_view(), name='marks-feeding-subjects'),
     path('marks-feeding/grid/', views.MarksFeedingGridView.as_view(), name='marks-feeding-grid'),
     path('marks-feeding/remarks/', views.MarksFeedingRemarksView.as_view(), name='marks-feeding-remarks'),
+    # Date Sheet & Academic Notices
+    path('date-sheets/', views.DateSheetListCreateView.as_view(), name='date-sheet-list'),
+    path('date-sheets/<int:pk>/', views.DateSheetDetailView.as_view(), name='date-sheet-detail'),
+    path('student-notices/', views.StudentNoticeListCreateView.as_view(), name='student-notice-list'),
+    path('student-notices/<int:pk>/', views.StudentNoticeDetailView.as_view(), name='student-notice-detail'),
+    path('staff-notices/', views.StaffNoticeListCreateView.as_view(), name='staff-notice-list'),
+    path('staff-notices/<int:pk>/', views.StaffNoticeDetailView.as_view(), name='staff-notice-detail'),
+    # Homework
+    path('homework/subjects/', views.HomeworkSubjectsView.as_view(), name='homework-subjects'),
+    path('homework/students/', views.HomeworkStudentsView.as_view(), name='homework-students'),
+    path('homework/create/', views.HomeworkCreateView.as_view(), name='homework-create'),
+    path('homework/', views.HomeworkListView.as_view(), name='homework-list'),
+    path('homework/<int:pk>/', views.HomeworkDetailView.as_view(), name='homework-detail'),
+    # Study Material — Chapters & Materials
+    path('chapters/', views.ChapterListCreateView.as_view(), name='chapter-list'),
+    path('chapters/<int:pk>/', views.ChapterDetailView.as_view(), name='chapter-detail'),
+    path('study-materials/', views.StudyMaterialListCreateView.as_view(), name='study-material-list'),
+    path('study-materials/<int:pk>/', views.StudyMaterialDetailView.as_view(), name='study-material-detail'),
     # NOTE: ClassResultView and ReportCardView temporarily disabled - use _subjects_for
     # path('results/', views.ClassResultView.as_view(), name='class-results'),
     # path('report-card/', views.ReportCardView.as_view(), name='report-card'),

@@ -249,6 +249,39 @@ export const academicsApi = {
   createTest:            (data) => api.post('/academics/tests/', data),
   updateTest:            (id, data) => api.patch(`/academics/tests/${id}/`, data),
   deleteTest:            (id) => api.delete(`/academics/tests/${id}/`),
+  /* Academics — Date Sheet */
+  dateSheets:            (params) => api.get('/academics/date-sheets/', { params }),
+  createDateSheet:       (data) => api.post('/academics/date-sheets/', data),
+  updateDateSheet:       (id, data) => api.patch(`/academics/date-sheets/${id}/`, data),
+  deleteDateSheet:       (id) => api.delete(`/academics/date-sheets/${id}/`),
+  /* Academics — Student Notice (multipart) */
+  studentNotices:        (params) => api.get('/academics/student-notices/', { params }),
+  createStudentNotice:   (formData) => api.post('/academics/student-notices/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updateStudentNotice:   (id, formData) => api.patch(`/academics/student-notices/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteStudentNotice:   (id) => api.delete(`/academics/student-notices/${id}/`),
+  /* Academics — Staff Notice (multipart) */
+  staffNotices:          (params) => api.get('/academics/staff-notices/', { params }),
+  createStaffNotice:     (formData) => api.post('/academics/staff-notices/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updateStaffNotice:     (id, formData) => api.patch(`/academics/staff-notices/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteStaffNotice:     (id) => api.delete(`/academics/staff-notices/${id}/`),
+  /* Academics — Homework */
+  homeworkSubjects:      (params) => api.get('/academics/homework/subjects/', { params }),
+  homeworkStudents:      (params) => api.get('/academics/homework/students/', { params }),
+  homeworkList:          (params) => api.get('/academics/homework/', { params }),
+  homeworkDetail:        (id) => api.get(`/academics/homework/${id}/`),
+  createHomework:        (formData) => api.post('/academics/homework/create/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updateHomework:        (id, formData) => api.patch(`/academics/homework/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteHomework:        (id) => api.delete(`/academics/homework/${id}/`),
+  /* Academics — Study Material: Chapters */
+  chapters:              (params) => api.get('/academics/chapters/', { params }),
+  createChapter:         (data) => api.post('/academics/chapters/', data),
+  updateChapter:         (id, data) => api.patch(`/academics/chapters/${id}/`, data),
+  deleteChapter:         (id) => api.delete(`/academics/chapters/${id}/`),
+  /* Academics — Study Material: Materials (multipart) */
+  studyMaterials:        (params) => api.get('/academics/study-materials/', { params }),
+  createStudyMaterial:   (formData) => api.post('/academics/study-materials/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updateStudyMaterial:   (id, formData) => api.patch(`/academics/study-materials/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteStudyMaterial:   (id) => api.delete(`/academics/study-materials/${id}/`),
   /* CCE — Co-Scholastic Subject Master */
   coScholasticSubjects:       (params) => api.get('/academics/co-scholastic-subjects/', { params }),
   createCoScholasticSubject:  (data) => api.post('/academics/co-scholastic-subjects/', data),
@@ -340,4 +373,6 @@ export const libraryApi = {
 export const adminApi = {
   dashboardStats:  () => api.get('/attendance/dashboard/'),
   studentStrength: () => api.get('/students/strength/'),
+  get:  (url, config) => api.get(url, config),
+  post: (url, data, config) => api.post(url, data, config),
 }

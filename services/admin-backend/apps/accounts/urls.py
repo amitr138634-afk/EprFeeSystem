@@ -14,6 +14,7 @@ urlpatterns = [
     path('teacher/me/', views.TeacherProfileView.as_view(), name='teacher-me'),
     path('teacher/leave-types/', views.TeacherLeaveTypeListView.as_view(), name='teacher-leave-types'),
     path('teacher/leaves/', views.TeacherLeaveView.as_view(), name='teacher-leaves'),
+    path('teacher/timetable/', views.TeacherTimetableView.as_view(), name='teacher-timetable'),
     path('change-password/', views.ChangePasswordView.as_view(), name='change-password'),
 
     # Session management

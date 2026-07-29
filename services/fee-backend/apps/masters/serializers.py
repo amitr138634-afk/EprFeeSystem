@@ -13,6 +13,18 @@ class ClassMasterSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at']
 
+    def validate_class_name(self, value):
+        # Classes are global now — a class name must be unique (case-insensitive).
+        name = (value or '').strip()
+        if not name:
+            raise serializers.ValidationError('Class name is required.')
+        qs = ClassMaster.objects.filter(class_name__iexact=name)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(f'Class "{name}" already exists.')
+        return name
+
 
 class SectionMasterSerializer(serializers.ModelSerializer):
     class Meta:

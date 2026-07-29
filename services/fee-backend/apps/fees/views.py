@@ -1,3 +1,5 @@
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -9,7 +11,7 @@ from .models import (
     FeeHead, FeeAmount, FeeStructure, DiscountHead, StudentFeeDiscount,
     FeeReceipt, FeeReceiptItem, AdditionalFee, DepositFee,
     BookSet, Book, BookSale, UniformItem, UniformSale, UniformSaleItem,
-    AdmissionQuery, FeePaid, StudentFeeDetail, StudentFeeHeadMonthDiscount,
+    AdmissionQuery, FeePaid, FeePaidOnline, StudentFeeDetail, StudentFeeHeadMonthDiscount,
     DiscountCategory,
 )
 from .serializers import (
@@ -31,9 +33,20 @@ def generate_receipt_no(prefix='R'):
 
 
 class FeeHeadListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    """Fee Heads is one-row-per-session: a session's heads are entered once,
+    then only edited (via FeeHeadDetailView) — never re-created."""
     serializer_class = FeeHeadSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = FeeHead.objects.all().order_by('-created_at')
+
+    def create(self, request, *args, **kwargs):
+        session_year = current_session_year()
+        if session_year and FeeHead.objects.filter(session=session_year).exists():
+            return Response(
+                {'detail': f'Fee heads are already configured for session {session_year}. Edit the existing record instead of adding a new one.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().create(request, *args, **kwargs)
 
 
 class FeeHeadDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
@@ -885,6 +898,42 @@ class RegistrationReceiptView(APIView):
             )
 
 
+class CancelledAdmissionsReportView(APIView):
+    """Students > Cancelled Admissions — admission queries that were
+    unapproved (UnapproveAdmissionView sets adm_status='unapproved',
+    status='rejected'), with the unapprove remarks/reason shown."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        params = request.query_params
+        qs = AdmissionQuery.objects.filter(adm_status='unapproved')
+        if params.get('session'):
+            qs = qs.filter(session=params['session'])
+        if params.get('class_name'):
+            qs = qs.filter(class_name=params['class_name'])
+        if params.get('search'):
+            search = params['search']
+            qs = qs.filter(
+                Q(student_name__icontains=search) | Q(father_name__icontains=search)
+            )
+        qs = qs.order_by('-updated_at')[:500]
+
+        results = [{
+            'id': q.id,
+            'student_name': q.student_name,
+            'father_name': q.father_name,
+            'mother_name': q.mother_name,
+            'father_mobile': q.father_mobile,
+            'class_name': q.class_name,
+            'session': q.session,
+            'type': q.type,
+            'query_date': q.query_date,
+            'unapproved_at': q.updated_at,
+            'remarks': q.remarks,
+        } for q in qs]
+        return Response(results)
+
+
 class ApproveAdmissionView(APIView):
     permission_classes = [IsSchoolStaff]
     
@@ -1124,7 +1173,8 @@ class StudentSearchView(APIView):
                 'class_name': class_name,
                 'section': section_name,
                 'session': student.session,
-                'status': student.status
+                'status': student.status,
+                'tc_issue': student.tc_issue,
             })
         except Student.DoesNotExist:
             return Response(
@@ -1149,7 +1199,10 @@ class StudentsByClassView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        students = Student.objects.filter(class_name=class_name, status='active')
+        # Includes TC-issued students too (flagged via tc_issue in the response)
+        # so staff can see/search them rather than have them silently vanish —
+        # still excludes plain 'inactive' students.
+        students = Student.objects.filter(class_name=class_name, status__in=['active', 'tc_issued'])
 
         if session:
             students = students.filter(session=session)
@@ -1169,10 +1222,229 @@ class StudentsByClassView(APIView):
                 'type': s.type,
                 'session': s.session,
                 'admission_date': s.admission_date,
-                'father_mobile': s.father_mobile
+                'father_mobile': s.father_mobile,
+                'tc_issue': s.tc_issue,
             })
 
         return Response(data)
+
+
+def _serialize_sibling_row(member, student):
+    from apps.masters.models import SiblingMember
+    resolved_class, resolved_section = resolve_student_class_section(student)
+    total = SiblingMember.objects.filter(group_id=member.group_id).count()
+    return {
+        'group_id': member.group_id,
+        'group_code': member.group.group_code,
+        'student_id': student.id,
+        'student_name': student.student_name,
+        'admission_no': student.admission_no,
+        'class_name': resolved_class,
+        'section': resolved_section,
+        'father_name': student.father_name,
+        'mother_name': student.mother_name,
+        'total_siblings': total,
+    }
+
+
+class SiblingGroupListView(APIView):
+    """Sibling Management landing list — one row per (group, student).
+    GET: flat list, filterable by class/section/search.
+    POST: manual sibling group creation {stu_ids: [id, id, ...]} (2+ required,
+    regardless of whether their parents' names match)."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student, SiblingMember
+
+        params = request.query_params
+        members = SiblingMember.objects.select_related('group').order_by('group_id')
+        students = {s.id: s for s in Student.objects.filter(id__in=[m.stu_id for m in members])}
+
+        results = []
+        for m in members:
+            student = students.get(m.stu_id)
+            if not student:
+                continue
+            if params.get('class_name') and student.class_name != params['class_name']:
+                continue
+            if params.get('section') and student.section != params['section']:
+                continue
+            if params.get('search'):
+                search = params['search'].lower()
+                if search not in student.student_name.lower() and search not in student.admission_no.lower():
+                    continue
+            results.append(_serialize_sibling_row(m, student))
+
+        results.sort(key=lambda r: (r['group_code'], r['student_name']))
+        return Response(results)
+
+    def post(self, request):
+        from apps.masters.models import Student, SiblingGroup, SiblingMember
+
+        stu_ids = request.data.get('stu_ids', [])
+        if not isinstance(stu_ids, list) or len(stu_ids) < 2:
+            return Response({'detail': 'Select at least 2 students to form a sibling group.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            stu_ids = list(dict.fromkeys(int(x) for x in stu_ids))  # dedupe, preserve order
+        except (TypeError, ValueError):
+            return Response({'detail': 'Invalid student id in selection.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        students = list(Student.objects.filter(id__in=stu_ids))
+        if len(students) != len(stu_ids):
+            return Response({'detail': 'One or more selected students were not found.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        already = list(SiblingMember.objects.filter(stu_id__in=stu_ids))
+        if already:
+            already_ids = {a.stu_id for a in already}
+            names = [s.student_name for s in students if s.id in already_ids]
+            return Response(
+                {'detail': f"{', '.join(names)} already belong to a sibling group. Remove them from their existing group first."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        group = SiblingGroup.objects.create(created_by=request.user.id)
+        SiblingMember.objects.bulk_create([
+            SiblingMember(group=group, stu_id=sid, added_by=request.user.id) for sid in stu_ids
+        ])
+        return Response(
+            {'group_id': group.id, 'group_code': group.group_code, 'total_siblings': len(stu_ids)},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class GenerateSiblingsView(APIView):
+    """Scan students (optionally scoped to class/section) and auto-group
+    those sharing the same father's + mother's name (case/whitespace
+    insensitive) into sibling groups. Never duplicates — if some matched
+    students already belong to a group, the rest are merged into that same
+    group instead of creating a new one."""
+    permission_classes = [IsSchoolStaff]
+
+    def post(self, request):
+        from collections import defaultdict
+        from apps.masters.models import Student, SiblingGroup, SiblingMember
+
+        class_name = request.data.get('class_name')
+        section = request.data.get('section')
+
+        students = Student.objects.filter(status='active').exclude(father_name='').exclude(mother_name='')
+        if class_name:
+            students = students.filter(class_name=class_name)
+        if section:
+            students = students.filter(section=section)
+
+        buckets = defaultdict(list)
+        for s in students:
+            key = (s.father_name.strip().lower(), s.mother_name.strip().lower())
+            buckets[key].append(s)
+
+        existing_membership = {m.stu_id: m.group_id for m in SiblingMember.objects.all()}
+
+        created, updated, grouped_students = 0, 0, 0
+        for group_students in buckets.values():
+            if len(group_students) < 2:
+                continue
+
+            existing_group_ids = {existing_membership[s.id] for s in group_students if s.id in existing_membership}
+            if existing_group_ids:
+                target_group = SiblingGroup.objects.get(id=sorted(existing_group_ids)[0])
+                new_members = 0
+                for s in group_students:
+                    if s.id not in existing_membership:
+                        SiblingMember.objects.create(group=target_group, stu_id=s.id, added_by=request.user.id)
+                        existing_membership[s.id] = target_group.id
+                        new_members += 1
+                if new_members:
+                    target_group.save(update_fields=['updated_at'])
+                    updated += 1
+                    grouped_students += new_members
+            else:
+                group = SiblingGroup.objects.create(created_by=request.user.id)
+                SiblingMember.objects.bulk_create([
+                    SiblingMember(group=group, stu_id=s.id, added_by=request.user.id) for s in group_students
+                ])
+                for s in group_students:
+                    existing_membership[s.id] = group.id
+                created += 1
+                grouped_students += len(group_students)
+
+        return Response({
+            'groups_created': created,
+            'groups_updated': updated,
+            'students_grouped': grouped_students,
+            'detail': f'{created} sibling group(s) created, {updated} group(s) updated.',
+        })
+
+
+class SiblingGroupDetailView(APIView):
+    """GET: one group's members. PATCH: add/remove members
+    {add: [...], remove: [...]}. DELETE: delete the whole group."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request, group_id):
+        from apps.masters.models import Student, SiblingGroup, SiblingMember
+
+        try:
+            group = SiblingGroup.objects.get(id=group_id)
+        except SiblingGroup.DoesNotExist:
+            return Response({'detail': 'Sibling group not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        members = SiblingMember.objects.filter(group=group).select_related('group')
+        students = {s.id: s for s in Student.objects.filter(id__in=[m.stu_id for m in members])}
+        rows = [_serialize_sibling_row(m, students[m.stu_id]) for m in members if m.stu_id in students]
+        return Response({'group_id': group.id, 'group_code': group.group_code, 'members': rows})
+
+    def patch(self, request, group_id):
+        from apps.masters.models import Student, SiblingGroup, SiblingMember
+
+        try:
+            group = SiblingGroup.objects.get(id=group_id)
+        except SiblingGroup.DoesNotExist:
+            return Response({'detail': 'Sibling group not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            add_ids = [int(x) for x in request.data.get('add', [])]
+            remove_ids = [int(x) for x in request.data.get('remove', [])]
+        except (TypeError, ValueError):
+            return Response({'detail': 'Invalid student id.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if add_ids:
+            conflicting = list(SiblingMember.objects.filter(stu_id__in=add_ids).exclude(group=group))
+            if conflicting:
+                return Response({'detail': 'One or more students already belong to a different sibling group.'}, status=status.HTTP_400_BAD_REQUEST)
+            existing_in_group = set(SiblingMember.objects.filter(group=group).values_list('stu_id', flat=True))
+            new_ids = [sid for sid in add_ids if sid not in existing_in_group]
+            valid_ids = set(Student.objects.filter(id__in=new_ids).values_list('id', flat=True))
+            missing = set(new_ids) - valid_ids
+            if missing:
+                return Response({'detail': f'Student id(s) {sorted(missing)} not found.'}, status=status.HTTP_400_BAD_REQUEST)
+            SiblingMember.objects.bulk_create([
+                SiblingMember(group=group, stu_id=sid, added_by=request.user.id) for sid in new_ids
+            ])
+
+        if remove_ids:
+            SiblingMember.objects.filter(group=group, stu_id__in=remove_ids).delete()
+
+        group.save(update_fields=['updated_at'])
+
+        remaining = SiblingMember.objects.filter(group=group).count()
+        if remaining < 2:
+            # A sibling group needs 2+ members to be meaningful — dissolve
+            # rather than leave an orphan "group of one" behind.
+            group.delete()
+            return Response({'detail': 'Group dissolved — fewer than 2 members remain.', 'dissolved': True})
+
+        return Response({'detail': 'Sibling group updated.', 'total_siblings': remaining})
+
+    def delete(self, request, group_id):
+        from apps.masters.models import SiblingGroup
+
+        deleted, _ = SiblingGroup.objects.filter(id=group_id).delete()
+        if not deleted:
+            return Response({'detail': 'Sibling group not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'detail': 'Sibling group deleted.'})
 
 
 class ChangeSectionView(APIView):
@@ -1614,13 +1886,9 @@ def get_class_master_for_student(student):
 
     class_master = None
     if str(student.class_name).isdigit():
-        class_master = ClassMaster.objects.filter(
-            id=student.class_name, session=student.session
-        ).first()
+        class_master = ClassMaster.objects.filter(id=student.class_name).first()
     if class_master is None:
-        class_master = ClassMaster.objects.filter(
-            class_name=student.class_name, session=student.session
-        ).first()
+        class_master = ClassMaster.objects.filter(class_name=student.class_name).first()
     return class_master
 
 
@@ -1655,12 +1923,21 @@ def get_class_fee_amounts(class_master, session):
     """Ordered FeeAmount rows for a class+session — this order IS the
     head_number convention used throughout (head_number = 1-based position
     in this list), matching how ApproveAdmissionView originally populated
-    StudentFeeDetail."""
+    StudentFeeDetail.
+
+    Only heads that are still part of that session's Fee Heads (FeeHead)
+    configuration are included. FeeAmount rows are keyed by head_name text,
+    so editing Fee Heads (e.g. removing a head) leaves the old FeeAmount
+    rows behind in the DB — without this filter those orphaned rows would
+    silently reappear as phantom fee heads on student bills."""
     if not class_master:
         return []
-    return list(FeeAmount.objects.filter(
-        class_id=class_master.id, session=session, type='new'
-    ).order_by('id')[:20])
+    qs = FeeAmount.objects.filter(class_id=class_master.id, session=session, type='new').order_by('id')
+    fee_head = FeeHead.objects.filter(session=session).first()
+    if fee_head:
+        valid_heads = {getattr(fee_head, f'head{i}') for i in range(1, 21) if getattr(fee_head, f'head{i}')}
+        qs = qs.filter(head_name__in=valid_heads)
+    return list(qs[:20])
 
 
 TRANSPORT_HEAD_NUMBER = -1  # sentinel head_number for the dedicated tp_{month} columns
@@ -1819,7 +2096,14 @@ class StudentProfileView(APIView):
             'session': student.session,
             'admission_date': student.admission_date,
             'status': student.status,
+            'tc_issue': student.tc_issue,
         }
+
+        if student.tc_issue == 'yes':
+            from apps.masters.models import TransferCertificate
+            tc = TransferCertificate.objects.filter(stu_id=student.id).first()
+            profile['tc_issue_date'] = tc.issue_date if tc else None
+            profile['tc_reason_for_leaving'] = tc.reason_for_leaving if tc else ''
 
         breakdown = get_student_monthly_breakdown(student)
         profile['fee_structure'] = breakdown['fee_structure']
@@ -1971,6 +2255,11 @@ class PayStudentFeeView(APIView):
                     },
                 )
 
+        # One receipt number for the whole transaction — even though a FeePaid
+        # row still exists per month internally (get_student_monthly_breakdown's
+        # paid_map keys off month), paying several months in one submit must
+        # read back as a single receipt, not one per month.
+        rec_no = f"FEE{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4().int)[:6]}"
         created_payments = []
         for month in sorted(set(per_month_heads) | set(per_month_transport), key=MONTH_COLUMNS.index):
             head_amounts = per_month_heads.get(month, {})
@@ -1978,7 +2267,6 @@ class PayStudentFeeView(APIView):
             month_amount = sum(head_amounts.values()) + transport_amt
             if month_amount <= 0:
                 continue
-            rec_no = f"FEE{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4().int)[:6]}"
             payment = FeePaid.objects.create(
                 stu_id=student.id,
                 type='REGULAR',
@@ -2005,7 +2293,8 @@ class PayStudentFeeView(APIView):
         )
 
         return Response({
-            'detail': f'{len(created_payments)} month(s) recorded, ₹{total_amount:.2f} collected.',
+            'detail': f'Receipt #{rec_no} — {len(created_payments)} month(s), ₹{total_amount:.2f} collected.',
+            'receipt_no': rec_no,
             'total_amount': total_amount,
             'payments': FeePaidSerializer(created_payments, many=True).data,
         }, status=status.HTTP_201_CREATED)
@@ -2107,9 +2396,11 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
 
     def post(self, request):
         from apps.masters.models import Student
+        from .models import DiscountApprovalRequest
 
         student_id = request.data.get('student_id')
         rows = request.data.get('discounts', [])
+        mode = request.data.get('mode', 'direct')  # 'direct' | 'approval'
         if not student_id or not rows:
             return Response({'detail': 'student_id and discounts are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -2119,14 +2410,17 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
             return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
 
         breakdown = get_student_monthly_breakdown(student)
-        balance_lookup = {}
+        if not breakdown['fee_structure']:
+            return Response({'detail': 'This student has no fee structure assigned — discounts cannot be applied.'}, status=status.HTTP_400_BAD_REQUEST)
+
         due_lookup = {}
+        paid_lookup = {}
         head_name_by_number = {}
         for head in breakdown['fee_structure']:
             head_name_by_number[head['head_number']] = head['head_name']
             for m in head['months']:
-                balance_lookup[(head['head_number'], m['month'])] = m['balance']
                 due_lookup[(head['head_number'], m['month'])] = m['due']
+                paid_lookup[(head['head_number'], m['month'])] = m['paid']
 
         errors = []
         saved = []
@@ -2141,31 +2435,282 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
             if month not in MONTH_COLUMNS:
                 errors.append(f'Invalid month: {month}')
                 continue
-            balance = balance_lookup.get((head_no, month), 0)
-            if disc > balance + 0.01:
+            # This save UPSERTS the discount for (head_no, month) — it replaces
+            # whatever was saved before, not adds to it. So the cap is due minus
+            # what's actually been paid (real money already collected), not the
+            # current balance — the balance has that same row's OLD discount
+            # baked in, which would double-count it and reject valid updates
+            # (e.g. raising an existing discount from ₹50 to ₹100 on a ₹122 due).
+            due = due_lookup.get((head_no, month), 0)
+            paid = paid_lookup.get((head_no, month), 0)
+            max_allowed = max(0, due - paid)
+            if disc > max_allowed + 0.01:
                 name = head_name_by_number.get(head_no, f'head{head_no}')
-                errors.append(f"{name} ({MONTH_NAME_MAP[month]}): discount ₹{disc:.2f} exceeds fee amount due ₹{balance:.2f}")
+                errors.append(f"{name} ({MONTH_NAME_MAP[month]}): discount ₹{disc:.2f} exceeds fee amount due ₹{max_allowed:.2f}")
                 continue
             saved.append((head_no, month, disc, row.get('remarks', '')))
 
         if errors:
             return Response({'detail': 'Validation failed', 'errors': errors}, status=status.HTTP_400_BAD_REQUEST)
 
+        if mode == 'approval':
+            resolved_class, resolved_section = resolve_student_class_section(student)
+            request_rows = [
+                {
+                    'head_number': head_no, 'head_name': head_name_by_number.get(head_no, f'head{head_no}'),
+                    'month': month, 'month_name': MONTH_NAME_MAP[month],
+                    'discount_amount': disc, 'due': due_lookup.get((head_no, month), 0),
+                }
+                for head_no, month, disc, _remarks in saved
+            ]
+            approval = DiscountApprovalRequest.objects.create(
+                stu_id=student.id,
+                student_name=student.student_name,
+                admission_no=student.admission_no,
+                class_name=resolved_class,
+                section=resolved_section,
+                session=student.session,
+                category_id=request.data.get('category_id') or None,
+                category_name=request.data.get('category_name', ''),
+                rows=request_rows,
+                total_amount=sum(r['discount_amount'] for r in request_rows),
+                request_remarks=request.data.get('request_remarks', ''),
+                requested_by=request.user.id,
+                requested_by_name=getattr(request.user, 'full_name', '') or getattr(request.user, 'email', ''),
+            )
+            return Response(
+                {'mode': 'approval', 'id': approval.id, 'status': approval.status, 'total_amount': float(approval.total_amount)},
+                status=status.HTTP_201_CREATED,
+            )
+
+        category_name = request.data.get('category_name', '')
         results = []
         for head_no, month, disc, remarks in saved:
             obj, _ = StudentFeeHeadMonthDiscount.objects.update_or_create(
                 stu_id=student.id, head_number=head_no, month=month, session=student.session,
                 defaults={
                     'discount_amount': disc, 'actual_amount': due_lookup.get((head_no, month), 0),
-                    'remarks': remarks, 'created_by': request.user.id,
+                    'remarks': remarks, 'category_name': category_name, 'created_by': request.user.id,
                 },
             )
             results.append(obj)
 
         return Response(
-            StudentFeeHeadMonthDiscountSerializer(results, many=True).data,
+            {'mode': 'direct', 'results': StudentFeeHeadMonthDiscountSerializer(results, many=True).data},
             status=status.HTTP_201_CREATED
         )
+
+
+def _serialize_discount_approval(a):
+    return {
+        'id': a.id,
+        'stu_id': a.stu_id,
+        'student_name': a.student_name,
+        'admission_no': a.admission_no,
+        'class_name': a.class_name,
+        'section': a.section,
+        'session': a.session,
+        'category_id': a.category_id,
+        'category_name': a.category_name,
+        'rows': a.rows,
+        'total_amount': float(a.total_amount),
+        'request_remarks': a.request_remarks,
+        'status': a.status,
+        'requested_by': a.requested_by,
+        'requested_by_name': a.requested_by_name,
+        'reviewed_by': a.reviewed_by,
+        'reviewed_by_name': a.reviewed_by_name,
+        'review_remarks': a.review_remarks,
+        'created_at': a.created_at,
+        'reviewed_at': a.reviewed_at,
+    }
+
+
+class DiscountApprovalListView(APIView):
+    """GET /fees/discounts/approvals/?status=pending — list discount
+    approval requests. Returns a plain array (deliberately not a paginated
+    generics.ListAPIView — see StaffSalaryView for why that shape breaks
+    naive frontend .map()/.filter() calls)."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from .models import DiscountApprovalRequest
+
+        qs = DiscountApprovalRequest.objects.all()
+        status_filter = request.query_params.get('status')
+        if status_filter and status_filter != 'all':
+            qs = qs.filter(status=status_filter)
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(Q(student_name__icontains=search) | Q(admission_no__icontains=search))
+        return Response([_serialize_discount_approval(a) for a in qs[:500]])
+
+
+class DiscountApprovalActionView(APIView):
+    """POST /fees/discounts/approvals/<pk>/action/ {action: 'approve'|'reject', review_remarks}
+    Approving replays the request's stored rows into StudentFeeHeadMonthDiscount
+    (re-validated against *current* dues — a row is clamped down if the
+    student's balance has since dropped, e.g. from a partial payment)."""
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request, pk):
+        from apps.masters.models import Student
+        from .models import DiscountApprovalRequest
+
+        try:
+            approval = DiscountApprovalRequest.objects.get(pk=pk)
+        except DiscountApprovalRequest.DoesNotExist:
+            return Response({'detail': 'Approval request not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if approval.status != 'pending':
+            return Response({'detail': f'This request was already {approval.status}.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        action = request.data.get('action')
+        if action not in ('approve', 'reject'):
+            return Response({'detail': "action must be 'approve' or 'reject'"}, status=status.HTTP_400_BAD_REQUEST)
+
+        review_remarks = request.data.get('review_remarks', '')
+        reviewer_name = getattr(request.user, 'full_name', '') or getattr(request.user, 'email', '')
+
+        if action == 'reject':
+            approval.status = 'rejected'
+            approval.reviewed_by = request.user.id
+            approval.reviewed_by_name = reviewer_name
+            approval.review_remarks = review_remarks
+            approval.reviewed_at = timezone.now()
+            approval.save()
+            return Response(_serialize_discount_approval(approval))
+
+        try:
+            student = Student.objects.get(id=approval.stu_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student no longer exists'}, status=status.HTTP_404_NOT_FOUND)
+
+        breakdown = get_student_monthly_breakdown(student)
+        balance_lookup = {}
+        due_lookup = {}
+        for head in breakdown['fee_structure']:
+            for m in head['months']:
+                balance_lookup[(head['head_number'], m['month'])] = m['balance']
+                due_lookup[(head['head_number'], m['month'])] = m['due']
+
+        adjusted = []
+        for row in approval.rows:
+            head_no, month = row['head_number'], row['month']
+            balance = balance_lookup.get((head_no, month), 0)
+            disc = min(float(row['discount_amount']), float(balance))
+            if disc <= 0:
+                adjusted.append(f"{row['head_name']} ({row['month_name']}): skipped — no balance remaining")
+                continue
+            if disc < float(row['discount_amount']) - 0.01:
+                adjusted.append(f"{row['head_name']} ({row['month_name']}): reduced to ₹{disc:.2f} (balance changed since request)")
+            StudentFeeHeadMonthDiscount.objects.update_or_create(
+                stu_id=student.id, head_number=head_no, month=month, session=student.session,
+                defaults={
+                    'discount_amount': disc, 'actual_amount': due_lookup.get((head_no, month), 0),
+                    'remarks': approval.request_remarks, 'category_name': approval.category_name or '',
+                    'created_by': approval.requested_by,
+                },
+            )
+
+        approval.status = 'approved'
+        approval.reviewed_by = request.user.id
+        approval.reviewed_by_name = reviewer_name
+        approval.review_remarks = (review_remarks + (' | ' + '; '.join(adjusted) if adjusted else '')).strip(' |')
+        approval.reviewed_at = timezone.now()
+        approval.save()
+        return Response(_serialize_discount_approval(approval))
+
+
+class DiscountReportView(APIView):
+    """Fee Management > Reports > Discount Report — every applied discount
+    (StudentFeeHeadMonthDiscount row), student-wise, with which category
+    (or 'Random' for manual entries) and how much, filterable by session/
+    class/category/month/search."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student
+
+        params = request.query_params
+        session = params.get('session') or current_session_year()
+
+        qs = StudentFeeHeadMonthDiscount.objects.all()
+        if session:
+            qs = qs.filter(session=session)
+        month = params.get('month')
+        if month:
+            qs = qs.filter(month=month)
+
+        category = params.get('category')
+        if category == 'random':
+            qs = qs.filter(category_name='')
+        elif category:
+            qs = qs.filter(category_name=category)
+
+        qs = qs.order_by('-created_at')[:1000]
+
+        stu_ids = {r.stu_id for r in qs}
+        students = {s.id: s for s in Student.objects.filter(id__in=stu_ids)}
+
+        class_filter = params.get('class_name')
+        search = (params.get('search') or '').strip().lower()
+
+        breakdown_cache = {}
+        rows = []
+        for r in qs:
+            student = students.get(r.stu_id)
+            if not student:
+                continue
+            if class_filter and student.class_name != class_filter:
+                continue
+            if search and search not in student.student_name.lower() and search not in student.admission_no.lower():
+                continue
+
+            if student.id not in breakdown_cache:
+                breakdown_cache[student.id] = get_student_monthly_breakdown(student)
+            bd = breakdown_cache[student.id]
+            if r.head_number == TRANSPORT_HEAD_NUMBER:
+                head_name = 'Transport'
+            else:
+                head = next((h for h in bd['fee_structure'] if h['head_number'] == r.head_number), None)
+                head_name = head['head_name'] if head else f'Head {r.head_number}'
+            resolved_class, resolved_section = resolve_student_class_section(student)
+
+            rows.append({
+                'id': r.id,
+                'student_id': student.id,
+                'student_name': student.student_name,
+                'admission_no': student.admission_no,
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'head_name': head_name,
+                'month': r.month,
+                'month_name': MONTH_NAME_MAP.get(r.month, r.month),
+                'actual_amount': float(r.actual_amount),
+                'discount_amount': float(r.discount_amount),
+                'category_name': r.category_name or '',
+                'source': 'Category' if r.category_name else 'Random',
+                'remarks': r.remarks,
+                'session': r.session,
+                'created_at': r.created_at,
+            })
+
+        total_discount = sum(x['discount_amount'] for x in rows)
+        by_category = {}
+        for x in rows:
+            key = x['category_name'] or 'Random'
+            by_category[key] = by_category.get(key, 0) + x['discount_amount']
+
+        return Response({
+            'rows': rows,
+            'total_discount': round(total_discount, 2),
+            'total_count': len(rows),
+            'by_category': [
+                {'category': k, 'total': round(v, 2)}
+                for k, v in sorted(by_category.items(), key=lambda kv: -kv[1])
+            ],
+        })
 
 
 class StudentCertificateView(APIView):
@@ -2249,6 +2794,388 @@ class StudentCertificateView(APIView):
             return Response({'detail': 'No uploaded certificate found for this type.'}, status=status.HTTP_404_NOT_FOUND)
 
         return Response({'detail': 'Certificate removed.'})
+
+
+TC_DATE_FIELDS = ['first_admission_date', 'dob_date', 'application_date', 'issue_date']
+TC_TEXT_FIELDS = [
+    'sl_no', 'admission_no', 'student_name', 'father_guardian_name', 'mother_name',
+    'nationality', 'sc_st', 'first_admission_class',
+    'last_class_studied', 'last_section_studied', 'last_exam_result', 'failed_details', 'subjects_studied',
+    'qualified_promotion_to', 'dues_paid_upto', 'fee_concession', 'total_working_days',
+    'working_days_present', 'ncc_scout_guide', 'games_activities', 'general_conduct',
+    'reason_for_leaving', 'remarks',
+]
+TC_EDITABLE_FIELDS = TC_TEXT_FIELDS + TC_DATE_FIELDS
+
+
+def _serialize_tc(tc):
+    data = {f: getattr(tc, f) for f in TC_EDITABLE_FIELDS}
+    data['generated'] = True
+    return data
+
+
+class TcIssuedReportView(APIView):
+    """Students > TC Issued report — every student whose Transfer
+    Certificate has been issued (Student.tc_issue='yes'), with full student
+    details plus the TC's own issue_date/reason/sl_no where generated via
+    the Transfer Certificate module (a student could in principle have
+    tc_issue flipped without a TransferCertificate row if ever set another
+    way, so this left-joins rather than requiring one)."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student, TransferCertificate
+
+        params = request.query_params
+        students = Student.objects.filter(tc_issue='yes')
+        if params.get('class_name'):
+            students = students.filter(class_name=params['class_name'])
+        if params.get('section'):
+            students = students.filter(section=params['section'])
+        if params.get('search'):
+            search = params['search']
+            students = students.filter(
+                Q(student_name__icontains=search) | Q(admission_no__icontains=search)
+            )
+        students = list(students.order_by('-updated_at')[:500])
+
+        tcs = {
+            tc.stu_id: tc
+            for tc in TransferCertificate.objects.filter(stu_id__in=[s.id for s in students])
+        }
+
+        results = []
+        for s in students:
+            tc = tcs.get(s.id)
+            results.append({
+                'student_id': s.id,
+                'admission_no': s.admission_no,
+                'student_name': s.student_name,
+                'father_name': s.father_name,
+                'father_mobile': s.father_mobile,
+                'class_name': s.class_name,
+                'section': s.section,
+                'session': s.session,
+                'admission_date': s.admission_date,
+                'date_of_birth': s.date_of_birth,
+                'sl_no': tc.sl_no if tc else '',
+                'reason_for_leaving': tc.reason_for_leaving if tc else '',
+                'tc_issue_date': tc.issue_date if tc else None,
+                'has_tc_record': tc is not None,
+            })
+        return Response(results)
+
+
+class TransferCertificateListView(APIView):
+    """Transfer Certificate landing list — every student a TC has been
+    generated for, with current class/section joined in from Student, plus
+    a link back into TransferCertificateView's form to view/edit/re-print."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student, TransferCertificate
+
+        qs = TransferCertificate.objects.all().order_by('-updated_at')
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(Q(student_name__icontains=search) | Q(admission_no__icontains=search))
+
+        records = list(qs[:500])
+        students = {s.id: s for s in Student.objects.filter(id__in=[tc.stu_id for tc in records])}
+
+        results = []
+        for tc in records:
+            student = students.get(tc.stu_id)
+            if student:
+                resolved_class, resolved_section = resolve_student_class_section(student)
+            else:
+                resolved_class, resolved_section = tc.last_class_studied, ''
+            results.append({
+                'stu_id': tc.stu_id,
+                'sl_no': tc.sl_no,
+                'admission_no': tc.admission_no,
+                'student_name': tc.student_name,
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'reason_for_leaving': tc.reason_for_leaving,
+                'issue_date': tc.issue_date,
+                'generated_at': tc.created_at,
+                'updated_at': tc.updated_at,
+            })
+        return Response(results)
+
+
+class TransferCertificateView(APIView):
+    """CBSE-format Transfer Certificate — opened in a new window from the
+    Transfer Certificate search page once a student is picked.
+
+    GET  -> the student's existing TC if one was already generated, else
+            sensible defaults pre-filled from the Student record (so the
+            form opens ready-to-review rather than blank).
+    POST -> generates/updates (upserts) the TC — re-postable any number of
+            times to edit after generation, per spec. On first generate it
+            flips Student.tc_issue='yes', is_shown='NO', status='tc_issued'
+            (kept in sync with the existing STATUS_CHOICES 'tc_issued' entry
+            so active-student filters elsewhere in the app stay correct)."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request, student_id):
+        from apps.masters.models import Student, TransferCertificate
+
+        try:
+            student = Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        resolved_class, resolved_section = resolve_student_class_section(student)
+
+        try:
+            tc = TransferCertificate.objects.get(stu_id=student_id)
+            data = _serialize_tc(tc)
+        except TransferCertificate.DoesNotExist:
+            data = {
+                'sl_no': '', 'admission_no': student.admission_no,
+                'student_name': student.student_name,
+                'father_guardian_name': student.father_name,
+                'mother_name': student.mother_name,
+                'nationality': 'Indian', 'sc_st': 'NA',
+                'first_admission_date': student.admission_date,
+                'first_admission_class': resolved_class,
+                'dob_date': student.date_of_birth,
+                'last_class_studied': resolved_class,
+                'last_section_studied': resolved_section,
+                'last_exam_result': '', 'failed_details': 'NA', 'subjects_studied': '',
+                'qualified_promotion_to': '', 'dues_paid_upto': '', 'fee_concession': 'NO',
+                'total_working_days': '', 'working_days_present': '', 'ncc_scout_guide': 'NA',
+                'games_activities': 'NA', 'general_conduct': 'GOOD',
+                'application_date': timezone.now().date(), 'issue_date': None,
+                'reason_for_leaving': '', 'remarks': '',
+                'generated': False,
+            }
+
+        data['student'] = {
+            'id': student.id, 'admission_no': student.admission_no, 'student_name': student.student_name,
+            'class_name': resolved_class, 'section': resolved_section,
+        }
+        return Response(data)
+
+    def post(self, request, student_id):
+        from apps.masters.models import Student, TransferCertificate
+
+        try:
+            student = Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        defaults = {f: request.data.get(f) or '' for f in TC_TEXT_FIELDS}
+        for f in TC_DATE_FIELDS:
+            defaults[f] = request.data.get(f) or None
+        if not defaults['issue_date']:
+            defaults['issue_date'] = timezone.now().date()
+
+        tc, _ = TransferCertificate.objects.update_or_create(
+            stu_id=student_id, defaults={**defaults, 'generated_by': request.user.id},
+        )
+
+        student.tc_issue = 'yes'
+        student.is_shown = 'NO'
+        student.status = 'tc_issued'
+        student.save(update_fields=['tc_issue', 'is_shown', 'status', 'updated_at'])
+
+        return Response(_serialize_tc(tc), status=status.HTTP_201_CREATED)
+
+
+CHAR_CERT_TEXT_FIELDS = [
+    'name', 'father_name', 'mother_name', 'village', 'post_office', 'police_station',
+    'district', 'known_since_years', 'citizenship', 'gender', 'remarks',
+]
+CHAR_CERT_DATE_FIELDS = ['issue_date']
+
+
+def _serialize_char_cert(c):
+    data = {f: getattr(c, f) for f in CHAR_CERT_TEXT_FIELDS + CHAR_CERT_DATE_FIELDS}
+    data['generated'] = True
+    return data
+
+
+class CharacterCertificateListView(APIView):
+    """Character Certificate landing list — every student one has been
+    generated for. Independent of TransferCertificate; Student record is
+    never modified by this feature."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student, CharacterCertificate
+
+        qs = CharacterCertificate.objects.all().order_by('-updated_at')
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(Q(name__icontains=search))
+
+        records = list(qs[:500])
+        students = {s.id: s for s in Student.objects.filter(id__in=[c.stu_id for c in records])}
+
+        results = []
+        for c in records:
+            student = students.get(c.stu_id)
+            resolved_class, resolved_section = resolve_student_class_section(student) if student else ('', '')
+            results.append({
+                'stu_id': c.stu_id,
+                'name': c.name,
+                'admission_no': student.admission_no if student else '',
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'issue_date': c.issue_date,
+                'generated_at': c.created_at,
+                'updated_at': c.updated_at,
+            })
+        return Response(results)
+
+
+class CharacterCertificateView(APIView):
+    """GET  -> existing Character Certificate if generated, else defaults
+              pre-filled from the Student record.
+    POST -> generates/updates (upserts) — re-postable to edit after
+            generation. Never touches the Student record (no status flip,
+            unlike Transfer Certificate)."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request, student_id):
+        from apps.masters.models import Student, CharacterCertificate
+
+        try:
+            student = Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            c = CharacterCertificate.objects.get(stu_id=student_id)
+            data = _serialize_char_cert(c)
+        except CharacterCertificate.DoesNotExist:
+            data = {
+                'name': student.student_name, 'father_name': student.father_name,
+                'mother_name': student.mother_name, 'village': '', 'post_office': '',
+                'police_station': '', 'district': '', 'known_since_years': '',
+                'citizenship': 'India', 'gender': student.gender or 'M', 'remarks': '',
+                'issue_date': timezone.now().date(),
+                'generated': False,
+            }
+
+        resolved_class, resolved_section = resolve_student_class_section(student)
+        data['student'] = {
+            'id': student.id, 'admission_no': student.admission_no, 'student_name': student.student_name,
+            'class_name': resolved_class, 'section': resolved_section,
+        }
+        return Response(data)
+
+    def post(self, request, student_id):
+        from apps.masters.models import Student, CharacterCertificate
+
+        try:
+            Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        defaults = {f: request.data.get(f) or '' for f in CHAR_CERT_TEXT_FIELDS}
+        defaults['issue_date'] = request.data.get('issue_date') or timezone.now().date()
+
+        c, _ = CharacterCertificate.objects.update_or_create(
+            stu_id=student_id, defaults={**defaults, 'generated_by': request.user.id},
+        )
+        return Response(_serialize_char_cert(c), status=status.HTTP_201_CREATED)
+
+
+BONAFIDE_TEXT_FIELDS = ['name', 'guardian_name', 'gender', 'roll_no', 'class_course', 'academic_year', 'purpose', 'remarks']
+BONAFIDE_DATE_FIELDS = ['issue_date']
+
+
+def _serialize_bonafide(b):
+    data = {f: getattr(b, f) for f in BONAFIDE_TEXT_FIELDS + BONAFIDE_DATE_FIELDS}
+    data['generated'] = True
+    return data
+
+
+class BonafideCertificateListView(APIView):
+    """Bonafide Certificate landing list — mirrors CharacterCertificateListView."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student, BonafideCertificate
+
+        qs = BonafideCertificate.objects.all().order_by('-updated_at')
+        search = request.query_params.get('search')
+        if search:
+            qs = qs.filter(Q(name__icontains=search))
+
+        records = list(qs[:500])
+        students = {s.id: s for s in Student.objects.filter(id__in=[b.stu_id for b in records])}
+
+        results = []
+        for b in records:
+            student = students.get(b.stu_id)
+            resolved_class, resolved_section = resolve_student_class_section(student) if student else ('', '')
+            results.append({
+                'stu_id': b.stu_id,
+                'name': b.name,
+                'admission_no': student.admission_no if student else '',
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'issue_date': b.issue_date,
+                'generated_at': b.created_at,
+                'updated_at': b.updated_at,
+            })
+        return Response(results)
+
+
+class BonafideCertificateView(APIView):
+    """GET/POST — same generate/edit pattern as CharacterCertificateView,
+    own table, never touches the Student record."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request, student_id):
+        from apps.masters.models import Student, BonafideCertificate
+
+        try:
+            student = Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        resolved_class, resolved_section = resolve_student_class_section(student)
+
+        try:
+            b = BonafideCertificate.objects.get(stu_id=student_id)
+            data = _serialize_bonafide(b)
+        except BonafideCertificate.DoesNotExist:
+            data = {
+                'name': student.student_name, 'guardian_name': student.father_name,
+                'gender': student.gender or 'M', 'roll_no': student.roll_no,
+                'class_course': f'{resolved_class}-{resolved_section}',
+                'academic_year': student.session, 'purpose': '', 'remarks': '',
+                'issue_date': timezone.now().date(),
+                'generated': False,
+            }
+
+        data['student'] = {
+            'id': student.id, 'admission_no': student.admission_no, 'student_name': student.student_name,
+            'class_name': resolved_class, 'section': resolved_section,
+        }
+        return Response(data)
+
+    def post(self, request, student_id):
+        from apps.masters.models import Student, BonafideCertificate
+
+        try:
+            Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        defaults = {f: request.data.get(f) or '' for f in BONAFIDE_TEXT_FIELDS}
+        defaults['issue_date'] = request.data.get('issue_date') or timezone.now().date()
+
+        b, _ = BonafideCertificate.objects.update_or_create(
+            stu_id=student_id, defaults={**defaults, 'generated_by': request.user.id},
+        )
+        return Response(_serialize_bonafide(b), status=status.HTTP_201_CREATED)
 
 
 class FeeSummaryView(APIView):
@@ -2460,6 +3387,267 @@ class PeriodDefaulterView(APIView):
             })
 
         return Response(results)
+
+
+class DateWiseDefaulterView(APIView):
+    """'Defaulter Date-wise' — pick an actual calendar From/To date range;
+    finds which months' fee due-date (day DUE_DAY_OF_MONTH of that month,
+    same convention as the Fee Dashboard's aging buckets) falls inside that
+    range, then reports defaulters for exactly those months with a
+    per-fee-head balance breakdown (not just a total, unlike Defaulter
+    Report's month-dropdown version)."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student
+        from datetime import datetime, date
+
+        params = request.query_params
+        from_date_str = params.get('from_date')
+        to_date_str = params.get('to_date')
+        if not from_date_str or not to_date_str:
+            return Response({'detail': 'from_date and to_date are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            from_date = datetime.strptime(from_date_str, '%Y-%m-%d').date()
+            to_date = datetime.strptime(to_date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'detail': 'from_date and to_date must be in YYYY-MM-DD format.'}, status=status.HTTP_400_BAD_REQUEST)
+        if from_date > to_date:
+            return Response({'detail': 'from_date must be on or before to_date.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        session = params.get('session') or current_session_year()
+        session_start_year = None
+        if session and '-' in session:
+            try:
+                session_start_year = int(session.split('-')[0])
+            except ValueError:
+                pass
+
+        months_in_range = []
+        if session_start_year:
+            for m in MONTH_COLUMNS:
+                cal_month, yr_off = MONTH_TO_CALENDAR[m]
+                due_date = date(session_start_year + yr_off, cal_month, DUE_DAY_OF_MONTH)
+                if from_date <= due_date <= to_date:
+                    months_in_range.append(m)
+
+        if not months_in_range:
+            return Response({'months': [], 'results': []})
+
+        students = Student.objects.filter(status='active')
+        if session:
+            students = students.filter(session=session)
+        if params.get('class_name'):
+            students = students.filter(class_name=params['class_name'])
+        if params.get('section'):
+            students = students.filter(section=params['section'])
+        if params.get('search'):
+            search = params['search']
+            students = students.filter(
+                Q(student_name__icontains=search) | Q(admission_no__icontains=search)
+            )
+
+        results = []
+        for student in students.order_by('student_name')[:500]:
+            breakdown = get_student_monthly_breakdown(student, months=months_in_range)
+            if not breakdown['fee_structure']:
+                continue
+
+            heads = []
+            total_due = total_discount = total_paid = total_balance = 0.0
+            for head in breakdown['fee_structure']:
+                head_due = sum(m['due'] for m in head['months'])
+                head_discount = sum(m['discount'] for m in head['months'])
+                head_paid = sum(m['paid'] for m in head['months'])
+                head_balance = sum(m['balance'] for m in head['months'])
+                if head_balance <= 0:
+                    continue
+                heads.append({
+                    'head_name': head['head_name'],
+                    'due': round(head_due, 2), 'discount': round(head_discount, 2),
+                    'paid': round(head_paid, 2), 'balance': round(head_balance, 2),
+                })
+                total_due += head_due
+                total_discount += head_discount
+                total_paid += head_paid
+                total_balance += head_balance
+
+            if total_balance <= 0 or not heads:
+                continue  # fully paid for the selected date range — not a defaulter
+
+            resolved_class, resolved_section = resolve_student_class_section(student)
+            results.append({
+                'student_id': student.id,
+                'admission_no': student.admission_no,
+                'student_name': student.student_name,
+                'father_name': student.father_name,
+                'father_mobile': student.father_mobile,
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'heads': heads,
+                'total_due': round(total_due, 2),
+                'total_discount': round(total_discount, 2),
+                'total_paid': round(total_paid, 2),
+                'total_balance': round(total_balance, 2),
+            })
+
+        return Response({
+            'months': [MONTH_NAME_MAP[m] for m in months_in_range],
+            'results': results,
+        })
+
+
+class StudentLedgerListView(APIView):
+    """Student Ledger module — landing list. One row per student with
+    net-of-discount total fee, paid, balance and a Paid/Partial/Unpaid
+    status; 'View Ledger' on the frontend drills into StudentLedgerDetailView
+    for that student's full running ledger."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        from apps.masters.models import Student
+
+        params = request.query_params
+        session = params.get('session') or current_session_year()
+        students = Student.objects.filter(status='active')
+        if session:
+            students = students.filter(session=session)
+        if params.get('class_name'):
+            students = students.filter(class_name=params['class_name'])
+        if params.get('section'):
+            students = students.filter(section=params['section'])
+        if params.get('search'):
+            search = params['search']
+            students = students.filter(
+                Q(student_name__icontains=search) | Q(admission_no__icontains=search)
+            )
+
+        results = []
+        for student in students.order_by('student_name')[:500]:
+            breakdown = get_student_monthly_breakdown(student)
+            if not breakdown['fee_structure']:
+                continue
+
+            total_fee = breakdown['total_due'] - breakdown['total_discount']
+            total_paid = breakdown['total_paid']
+            balance = breakdown['total_balance']
+            if balance <= 0.01:
+                fee_status = 'paid'
+            elif total_paid > 0:
+                fee_status = 'partial'
+            else:
+                fee_status = 'unpaid'
+
+            resolved_class, resolved_section = resolve_student_class_section(student)
+            results.append({
+                'student_id': student.id,
+                'admission_no': student.admission_no,
+                'student_name': student.student_name,
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'total_fee': round(total_fee, 2),
+                'total_paid': round(total_paid, 2),
+                'balance': round(balance, 2),
+                'status': fee_status,
+            })
+
+        return Response(results)
+
+
+class StudentLedgerDetailView(APIView):
+    """Full accounting-style running ledger for one student — every month's
+    fee charge is a Debit (dated at that month's due-date), every discount a
+    Credit, every FeePaid receipt a Credit, all sorted chronologically with
+    a running balance. Scoped to the student's current session only (same
+    convention as every other fee view in this file)."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request, student_id):
+        from apps.masters.models import Student
+        from datetime import date as date_cls
+
+        try:
+            student = Student.objects.get(id=student_id)
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        breakdown = get_student_monthly_breakdown(student)
+        if not breakdown['fee_structure']:
+            return Response({'detail': 'This student has no fee structure assigned.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        session_start_year = None
+        if student.session and '-' in student.session:
+            try:
+                session_start_year = int(student.session.split('-')[0])
+            except ValueError:
+                pass
+
+        def due_date_for(month_abbr, fallback_year_date):
+            if not session_start_year:
+                return fallback_year_date
+            cal_month, yr_off = MONTH_TO_CALENDAR[month_abbr]
+            return date_cls(session_start_year + yr_off, cal_month, DUE_DAY_OF_MONTH)
+
+        month_due = {m: 0.0 for m in MONTH_COLUMNS}
+        month_discount = {m: 0.0 for m in MONTH_COLUMNS}
+        for head in breakdown['fee_structure']:
+            for m in head['months']:
+                month_due[m['month']] += m['due']
+                month_discount[m['month']] += m['discount']
+
+        entries = []
+        for m in MONTH_COLUMNS:
+            d = due_date_for(m, student.admission_date)
+            due = month_due[m]
+            if due > 0:
+                entries.append({
+                    'date': d, 'voucher_no': '', 'particular': f'Fee Charge — {MONTH_NAME_MAP[m]} {d.year}',
+                    'debit': round(due, 2), 'credit': 0.0, 'mode': '', 'remarks': '',
+                })
+            disc = month_discount[m]
+            if disc > 0:
+                entries.append({
+                    'date': d, 'voucher_no': '', 'particular': f'Discount — {MONTH_NAME_MAP[m]} {d.year}',
+                    'debit': 0.0, 'credit': round(disc, 2), 'mode': '', 'remarks': 'Discount / concession',
+                })
+
+        for p in FeePaid.objects.filter(stu_id=student.id, session=student.session, type='REGULAR').order_by('date', 'id'):
+            entries.append({
+                'date': p.date, 'voucher_no': p.rec_no, 'particular': f'Fee Payment — Receipt #{p.rec_no}',
+                'debit': 0.0, 'credit': float(p.amount), 'mode': p.mode, 'remarks': p.remarks,
+            })
+
+        entries.sort(key=lambda e: (e['date'], 0 if e['debit'] > 0 else 1))
+
+        running = 0.0
+        transactions = [{
+            'date': None, 'voucher_no': '', 'particular': 'Opening Balance',
+            'debit': 0.0, 'credit': 0.0, 'running_balance': 0.0, 'mode': '', 'remarks': '',
+        }]
+        for e in entries:
+            running += e['debit'] - e['credit']
+            transactions.append({
+                'date': e['date'], 'voucher_no': e['voucher_no'], 'particular': e['particular'],
+                'debit': e['debit'], 'credit': e['credit'], 'running_balance': round(running, 2),
+                'mode': e['mode'], 'remarks': e['remarks'],
+            })
+
+        resolved_class, resolved_section = resolve_student_class_section(student)
+        return Response({
+            'student': {
+                'student_id': student.id,
+                'admission_no': student.admission_no,
+                'student_name': student.student_name,
+                'father_name': student.father_name,
+                'class_name': resolved_class,
+                'section': resolved_section,
+                'session': student.session,
+            },
+            'total_fee': round(breakdown['total_due'] - breakdown['total_discount'], 2),
+            'total_paid': round(breakdown['total_paid'], 2),
+            'balance': round(breakdown['total_balance'], 2),
+            'transactions': transactions,
+        })
 
 
 class FeeBillStudentsView(APIView):
@@ -2860,3 +4048,362 @@ class ActivityLogView(APIView):
             'module_summary': list(module_summary),
             'action_summary': list(action_summary),
         })
+
+
+# ── Razorpay Online Payment ────────────────────────────────────────────────
+
+class RazorpayCreateOrderView(APIView):
+    """Create a Razorpay order for student fee payment.
+    POST body — multi-month (preferred): { student_id, months: [..], heads_by_month: {month: {head_number: amount}} }
+    POST body — legacy single-month:      { student_id, month, heads: {head_number: amount} }
+    Returns: { order_id, amount, currency, key_id, student info }
+    """
+    permission_classes = [IsSchoolStaff]
+
+    def post(self, request):
+        import razorpay
+        from apps.masters.models import Student
+        import uuid
+
+        student_id     = request.data.get('student_id')
+        months         = request.data.get('months')
+        heads_by_month = request.data.get('heads_by_month')
+        month          = request.data.get('month', '')
+        heads          = request.data.get('heads', {})  # {head_number_str: amount}
+
+        if not student_id:
+            return Response({'detail': 'student_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            student = Student.objects.get(id=student_id, status='active')
+        except Student.DoesNotExist:
+            return Response({'detail': 'Student not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        resolved_class, resolved_section = resolve_student_class_section(student)
+
+        months_breakdown = {}
+        head_kwargs = {}
+
+        if months or heads_by_month:
+            if not isinstance(months, list) or not months:
+                return Response({'detail': 'months must be a non-empty list.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not isinstance(heads_by_month, dict) or not heads_by_month:
+                return Response({'detail': 'heads_by_month is required.'}, status=status.HTTP_400_BAD_REQUEST)
+            for m in months:
+                if m not in MONTH_COLUMNS:
+                    return Response({'detail': f'Invalid month: {m}'}, status=status.HTTP_400_BAD_REQUEST)
+                cleaned = {}
+                for k, v in (heads_by_month.get(m) or {}).items():
+                    try:
+                        n, amt = int(k), float(v)
+                    except (TypeError, ValueError):
+                        continue
+                    if 1 <= n <= 20 and amt > 0:
+                        cleaned[str(n)] = amt
+                        head_kwargs[f'head{n}'] = head_kwargs.get(f'head{n}', 0) + amt
+                if cleaned:
+                    months_breakdown[m] = cleaned
+            if not months_breakdown:
+                return Response({'detail': 'Total amount must be greater than 0.'}, status=status.HTTP_400_BAD_REQUEST)
+            total = sum(sum(hm.values()) for hm in months_breakdown.values())
+            month_field_value = ','.join(months_breakdown.keys())
+        else:
+            if not heads:
+                return Response({'detail': 'heads (fee amounts) are required.'}, status=status.HTTP_400_BAD_REQUEST)
+            total = sum(float(v or 0) for v in heads.values())
+            if total <= 0:
+                return Response({'detail': 'Total amount must be greater than 0.'}, status=status.HTTP_400_BAD_REQUEST)
+            for k, v in heads.items():
+                try:
+                    n = int(k)
+                    if 1 <= n <= 20:
+                        head_kwargs[f'head{n}'] = float(v) if v else None
+                except (ValueError, TypeError):
+                    pass
+            month_field_value = month
+
+        key_id     = settings.RAZORPAY_KEY_ID
+        key_secret = settings.RAZORPAY_KEY_SECRET
+        client = razorpay.Client(auth=(key_id, key_secret))
+        client.cert_path = False  # Windows SSL cert chain fix (SDK passes verify=cert_path per request)
+
+        amount_paise = int(round(total * 100))  # Razorpay needs paise
+        order = client.order.create({
+            'amount':   amount_paise,
+            'currency': 'INR',
+            'receipt':  f'fee_{student_id}_{uuid.uuid4().hex[:8]}',
+            'notes': {
+                'student_id':   str(student_id),
+                'student_name': student.student_name,
+                'admission_no': student.admission_no,
+                'month':        month_field_value,
+            },
+        })
+
+        session = current_session_year()
+        FeePaidOnline.objects.create(
+            stu_id       = student.id,
+            admission_no = student.admission_no,
+            student_name = student.student_name,
+            class_name   = resolved_class,
+            section      = resolved_section,
+            session      = session or '',
+            month        = month_field_value,
+            total_amount = total,
+            months_breakdown = months_breakdown,
+            razorpay_order_id = order['id'],
+            status       = 'pending',
+            **head_kwargs,
+        )
+
+        return Response({
+            'order_id':    order['id'],
+            'amount':      amount_paise,
+            'currency':    'INR',
+            'key_id':      key_id,
+            'student_name': student.student_name,
+            'admission_no': student.admission_no,
+        })
+
+
+class RazorpayVerifyPaymentView(APIView):
+    """Verify Razorpay payment signature, update FeePaidOnline status,
+    and create a matching FeePaid row on success.
+    POST: { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+    """
+    permission_classes = [IsSchoolStaff]
+
+    def post(self, request):
+        import razorpay
+        import hmac, hashlib, uuid
+        from django.utils import timezone
+
+        order_id   = request.data.get('razorpay_order_id', '')
+        payment_id = request.data.get('razorpay_payment_id', '')
+        signature  = request.data.get('razorpay_signature', '')
+
+        if not all([order_id, payment_id, signature]):
+            return Response({'detail': 'order_id, payment_id and signature are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            online = FeePaidOnline.objects.get(razorpay_order_id=order_id)
+        except FeePaidOnline.DoesNotExist:
+            return Response({'detail': 'Order not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # Verify signature
+        key_secret = settings.RAZORPAY_KEY_SECRET
+        msg = f'{order_id}|{payment_id}'.encode()
+        expected_sig = hmac.new(key_secret.encode(), msg, hashlib.sha256).hexdigest()  # noqa: S324
+
+        if not hmac.compare_digest(expected_sig, signature):
+            online.status = 'failed'
+            online.razorpay_payment_id = payment_id
+            online.razorpay_signature  = signature
+            online.save(update_fields=['status', 'razorpay_payment_id', 'razorpay_signature', 'updated_at'])
+            return Response({'detail': 'Payment signature verification failed.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        rec_nos = []
+        if online.months_breakdown:
+            # Multi-month payment — one FeePaid row per month, same trans_id
+            # ties them all back to this single Razorpay payment.
+            for month, head_amounts in online.months_breakdown.items():
+                head_kwargs = {f'head{n}': amt for n, amt in ((int(k), v) for k, v in head_amounts.items())}
+                month_total = sum(head_kwargs.values())
+                rec_no = f'ONL-{uuid.uuid4().hex[:10].upper()}'
+                FeePaid.objects.create(
+                    stu_id   = online.stu_id,
+                    type     = 'REGULAR',
+                    session  = online.session,
+                    month    = month,
+                    mode     = 'online',
+                    rec_no   = rec_no,
+                    trans_id = payment_id,
+                    date     = timezone.now().date(),
+                    amount   = month_total,
+                    remarks  = f'Razorpay | {payment_id}',
+                    **head_kwargs,
+                )
+                rec_nos.append(rec_no)
+        else:
+            # Legacy single-month payment
+            head_kwargs = {}
+            for n in range(1, 21):
+                val = getattr(online, f'head{n}', None)
+                if val is not None:
+                    head_kwargs[f'head{n}'] = val
+
+            rec_no = f'ONL-{uuid.uuid4().hex[:10].upper()}'
+            FeePaid.objects.create(
+                stu_id   = online.stu_id,
+                type     = 'REGULAR',
+                session  = online.session,
+                month    = online.month,
+                mode     = 'online',
+                rec_no   = rec_no,
+                trans_id = payment_id,
+                date     = timezone.now().date(),
+                amount   = online.total_amount,
+                remarks  = f'Razorpay | {payment_id}',
+                **head_kwargs,
+            )
+            rec_nos.append(rec_no)
+
+        # Update FeePaidOnline
+        online.razorpay_payment_id = payment_id
+        online.razorpay_signature  = signature
+        online.status              = 'success'
+        online.fee_paid_rec_no     = rec_nos[0]
+        online.save(update_fields=[
+            'razorpay_payment_id', 'razorpay_signature',
+            'status', 'fee_paid_rec_no', 'updated_at',
+        ])
+
+        return Response({
+            'detail':     'Payment verified and recorded successfully.',
+            'rec_no':     rec_nos[0],
+            'rec_nos':    rec_nos,
+            'payment_id': payment_id,
+            'amount':     str(online.total_amount),
+        })
+
+
+class FeePaidOnlineListView(APIView):
+    """List all online payment records (FeePaidOnline) with filters."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        qs = FeePaidOnline.objects.all()
+        status_filter = request.query_params.get('status')
+        search        = request.query_params.get('q', '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        if search:
+            qs = qs.filter(
+                Q(student_name__icontains=search) | Q(admission_no__icontains=search)
+            )
+        rows = []
+        for o in qs[:200]:
+            rows.append({
+                'id':                   o.id,
+                'stu_id':               o.stu_id,
+                'admission_no':         o.admission_no,
+                'student_name':         o.student_name,
+                'class_name':           o.class_name,
+                'section':              o.section,
+                'session':              o.session,
+                'month':                o.month,
+                'total_amount':         str(o.total_amount),
+                'razorpay_order_id':    o.razorpay_order_id,
+                'razorpay_payment_id':  o.razorpay_payment_id,
+                'status':               o.status,
+                'fee_paid_rec_no':      o.fee_paid_rec_no,
+                'created_at':           o.created_at,
+            })
+        return Response(rows)
+
+
+class StaffDepartmentListView(APIView):
+    """GET /fees/staff/departments/ — list active departments from tenant DB."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        from .models import StaffDepartment
+        depts = list(StaffDepartment.objects.filter(status='active').values('id', 'name'))
+        return Response(depts)
+
+
+class StaffSalaryView(APIView):
+    """
+    GET  /fees/staff/salary/            — list staff with salary details
+    POST /fees/staff/salary/<staff_id>/ — upsert salary detail for one staff
+    """
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request, staff_id=None):
+        from .models import StaffProxy, StaffSalaryDetailProxy
+        staff_type = request.query_params.get('staff_type', '')
+        dept_id = request.query_params.get('department', '')
+
+        qs = StaffProxy.objects.filter(status='active').select_related('department', 'designation')
+        if staff_type:
+            qs = qs.filter(staff_type=staff_type)
+        if dept_id:
+            qs = qs.filter(department_id=dept_id)
+
+        try:
+            staff_list = list(qs)
+        except Exception as e:
+            return Response({'error': f'Cannot query staff table: {e}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        # Bulk-fetch salary details in one query instead of N reverse-accessor hits.
+        # Catch ANY exception (e.g. ProgrammingError when migration 0009 hasn't been
+        # applied yet and staff_salary_details table doesn't exist) — in that case
+        # every staff member gets salary=null, which is still a valid/useful response.
+        salary_map = {}
+        if staff_list:
+            try:
+                for sd in StaffSalaryDetailProxy.objects.filter(staff_id__in=[s.id for s in staff_list]):
+                    salary_map[sd.staff_id] = sd
+            except Exception:
+                pass
+
+        result = []
+        for s in staff_list:
+            sd = salary_map.get(s.id)
+            result.append({
+                'staff_id': s.id,
+                'employee_id': s.employee_id,
+                'full_name': f'{s.first_name} {s.last_name}',
+                'first_name': s.first_name,
+                'last_name': s.last_name,
+                'email': s.email,
+                'phone': s.phone,
+                'staff_type': s.staff_type,
+                'department': s.department.name if s.department else '',
+                'department_id': s.department_id,
+                'designation': s.designation.name if s.designation else '',
+                'joining_date': s.joining_date,
+                'salary_detail': {
+                    'ctc': float(sd.ctc) if sd and sd.ctc is not None else None,
+                    'basic': float(sd.basic),
+                    'hra': float(sd.hra),
+                    'ta': float(sd.ta),
+                    'da': float(sd.da),
+                    'actual_salary': float(sd.actual_salary),
+                    'pf': float(sd.pf),
+                    'esi': float(sd.esi),
+                    'tds': float(sd.tds),
+                    'other_deduction': float(sd.other_deduction),
+                    'net_salary': float(sd.net_salary),
+                    'bank_name': sd.bank_name,
+                    'account_no': sd.account_no,
+                    'ifsc_code': sd.ifsc_code,
+                } if sd else None,
+            })
+        return Response(result)
+
+    def post(self, request, staff_id):
+        from .models import StaffProxy, StaffSalaryDetailProxy
+        if not StaffProxy.objects.filter(id=staff_id).exists():
+            return Response({'error': 'Staff not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        data = request.data
+        try:
+            sd = StaffSalaryDetailProxy.objects.get(staff_id=staff_id)
+        except StaffSalaryDetailProxy.DoesNotExist:
+            sd = StaffSalaryDetailProxy(staff_id=staff_id)
+
+        nullable_decimal_fields = {'ctc'}
+        decimal_fields = {'ctc', 'basic', 'hra', 'ta', 'da', 'actual_salary',
+                           'pf', 'esi', 'tds', 'other_deduction', 'net_salary'}
+        text_fields = {'bank_name', 'account_no', 'ifsc_code'}
+
+        for field in decimal_fields | text_fields:
+            if field not in data:
+                continue
+            value = data[field]
+            if field in decimal_fields and (value is None or value == ''):
+                value = None if field in nullable_decimal_fields else 0
+            setattr(sd, field, value)
+        sd.save()
+        return Response({'status': 'saved'})

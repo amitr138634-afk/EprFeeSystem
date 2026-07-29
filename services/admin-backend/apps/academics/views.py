@@ -4,17 +4,26 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from django.db.models import Q
 from .models import (
     ExamType, StudentSubject, Marks, Remark, StudentRemark,
     SignatureMaster, GradeScale,
     Grade, Test, SubjectAssignment, SubjectTestMark, CoScholasticSubject,
     CoScholasticAssignment,
+    DateSheet, StudentNotice, StaffNotice,
+    Homework, HomeworkStudent,
+    Chapter, StudyMaterial,
 )
 from .serializers import (
     ExamTypeSerializer, StudentSubjectSerializer,
     MarksSerializer, RemarkSerializer, SignatureMasterSerializer, GradeScaleSerializer,
     GradeSerializer, TestSerializer, CoScholasticSubjectSerializer, class_teacher_for,
+    DateSheetSerializer, StudentNoticeSerializer, StaffNoticeSerializer,
+    HomeworkSerializer,
+    ChapterSerializer, StudyMaterialSerializer,
 )
+from apps.students.utils import resolve_student_class_section
 from utils.permissions import IsSchoolStaff, IsSchoolAdmin
 from utils.session import SessionScopedMixin, current_session_year
 from apps.students.models import Student
@@ -966,3 +975,302 @@ class AssignSubjectTestView(APIView):
             saved += 1
 
         return Response({'detail': f'{saved} subject assignment(s) saved.', 'count': saved})
+
+
+# ── Date Sheet & Academic Notices (CRUD) ───────────────────────────
+
+class DateSheetListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = DateSheetSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = DateSheet.objects.all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('class_name'):
+            qs = qs.filter(class_name=p['class_name'])
+        if p.get('section_name'):
+            qs = qs.filter(section_name=p['section_name'])
+        if p.get('subject'):
+            qs = qs.filter(subject=p['subject'])
+        if p.get('test'):
+            qs = qs.filter(test=p['test'])
+        if p.get('from_date') and p.get('to_date'):
+            qs = qs.filter(exam_date__range=[p['from_date'], p['to_date']])
+        if p.get('search'):
+            q = p['search']
+            qs = qs.filter(Q(subject__icontains=q) | Q(test__icontains=q) |
+                           Q(class_name__icontains=q) | Q(syllabus__icontains=q))
+        return qs
+
+
+class DateSheetDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = DateSheetSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = DateSheet.objects.all()
+
+
+class StudentNoticeListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = StudentNoticeSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StudentNotice.objects.all()
+
+    def perform_create(self, serializer):
+        # Sender is always the logged-in user; session is auto-scoped too.
+        name = getattr(self.request.user, 'full_name', '') or getattr(self.request.user, 'username', '')
+        extra = {'sender': name}
+        sy = current_session_year()
+        if sy:
+            extra['session'] = sy
+        serializer.save(**extra)
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('class_name'):
+            qs = qs.filter(class_name=p['class_name'])
+        if p.get('section_name'):
+            qs = qs.filter(section_name=p['section_name'])
+        if p.get('search'):
+            q = p['search']
+            qs = qs.filter(Q(heading__icontains=q) | Q(sender__icontains=q) |
+                           Q(message__icontains=q) | Q(class_name__icontains=q))
+        return qs
+
+
+class StudentNoticeDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StudentNoticeSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StudentNotice.objects.all()
+
+
+class StaffNoticeListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = StaffNoticeSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StaffNotice.objects.all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('department'):
+            qs = qs.filter(department=p['department'])
+        if p.get('search'):
+            q = p['search']
+            qs = qs.filter(Q(heading__icontains=q) | Q(department__icontains=q) |
+                           Q(message__icontains=q))
+        return qs
+
+
+class StaffNoticeDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StaffNoticeSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StaffNotice.objects.all()
+
+
+# ── Homework ───────────────────────────────────────────────────────
+
+class HomeworkSubjectsView(APIView):
+    """Distinct subjects assigned to a class+section in the timetable
+    (active session). section_id = ClassSectionMaster id (timetable M2M)."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        class_id = request.query_params.get('class_id')
+        section_id = request.query_params.get('section_id')
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+        qs = Timetable.objects.filter(class_ref_id=class_id, subject__isnull=False)
+        if section_id:
+            qs = qs.filter(sections__id=section_id)
+        sy = current_session_year()
+        if sy:
+            qs = qs.filter(session_year=sy)
+        subjects = sorted(set(qs.values_list('subject__name', flat=True)))
+        return Response([{'name': s} for s in subjects if s])
+
+
+class HomeworkStudentsView(APIView):
+    """Students of a class+section, read from the student table. class_id =
+    ClassMaster id; section_name = display section (e.g. 'A')."""
+    permission_classes = [IsSchoolStaff]
+
+    def get(self, request):
+        class_id = request.query_params.get('class_id')
+        section_name = (request.query_params.get('section_name') or '').strip()
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+        students = Student.objects.filter(class_name=str(class_id))
+        result = []
+        for s in students:
+            _, sec = resolve_student_class_section(s)
+            if section_name and str(sec) != section_name:
+                continue
+            result.append({'id': s.id, 'student_name': s.student_name, 'admission_no': s.admission_no})
+        result.sort(key=lambda x: (x['admission_no'] or '', x['student_name'] or ''))
+        return Response(result)
+
+
+class HomeworkListView(SessionScopedMixin, generics.ListAPIView):
+    """Homework report list — filter by date / class / section."""
+    serializer_class = HomeworkSerializer
+    permission_classes = [IsSchoolStaff]
+    queryset = Homework.objects.prefetch_related('assigned_students').all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('date'):
+            qs = qs.filter(homework_date=p['date'])
+        if p.get('class_name'):
+            qs = qs.filter(class_name=p['class_name'])
+        if p.get('section_name'):
+            qs = qs.filter(section_name=p['section_name'])
+        if p.get('subject'):
+            qs = qs.filter(subject=p['subject'])
+        return qs
+
+
+class HomeworkCreateView(APIView):
+    """Create homework for a class+section — one row per subject that has any
+    content, each linked to the selected students. Multipart:
+      homework_date, class_name, section_name
+      student_ids  : JSON list of {id, student_name, admission_no} (or ids)
+      subjects     : JSON list of {subject, description, link}
+      file_<i>     : optional file for subjects[i]
+    """
+    permission_classes = [IsSchoolStaff]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request):
+        import json
+        data = request.data
+        homework_date = data.get('homework_date')
+        class_name = (data.get('class_name') or '').strip()
+        section_name = (data.get('section_name') or '').strip()
+        if not (homework_date and class_name):
+            return Response({'detail': 'homework_date and class_name are required.'}, status=400)
+
+        try:
+            students = json.loads(data.get('student_ids') or '[]')
+            subjects = json.loads(data.get('subjects') or '[]')
+        except (ValueError, TypeError):
+            return Response({'detail': 'student_ids and subjects must be valid JSON.'}, status=400)
+
+        # Normalise students -> list of dicts.
+        norm_students = []
+        for st in students:
+            if isinstance(st, dict):
+                norm_students.append({'student_id': st.get('id') or st.get('student_id'),
+                                      'student_name': st.get('student_name', ''),
+                                      'admission_no': st.get('admission_no', '')})
+            else:
+                norm_students.append({'student_id': st, 'student_name': '', 'admission_no': ''})
+        norm_students = [s for s in norm_students if s['student_id'] is not None]
+        if not norm_students:
+            return Response({'detail': 'Select at least one student.'}, status=400)
+
+        sy = current_session_year() or ''
+        created = 0
+        for i, subj in enumerate(subjects):
+            name = (subj.get('subject') or '').strip()
+            desc = (subj.get('description') or '').strip()
+            link = (subj.get('link') or '').strip()
+            f = request.FILES.get(f'file_{i}')
+            # skip subjects with no content at all
+            if not name or (not desc and not link and not f):
+                continue
+            hw = Homework.objects.create(
+                homework_date=homework_date, class_name=class_name, section_name=section_name,
+                subject=name, description=desc, link=link, file=f, session=sy,
+            )
+            HomeworkStudent.objects.bulk_create([
+                HomeworkStudent(homework=hw, student_id=s['student_id'],
+                                student_name=s['student_name'], admission_no=s['admission_no'])
+                for s in norm_students
+            ])
+            created += 1
+
+        if created == 0:
+            return Response({'detail': 'Add homework for at least one subject.'}, status=400)
+        return Response({'detail': f'Homework saved for {created} subject(s).', 'count': created},
+                        status=status.HTTP_201_CREATED)
+
+
+class HomeworkDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = HomeworkSerializer
+    permission_classes = [IsSchoolStaff]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = Homework.objects.prefetch_related('assigned_students').all()
+
+
+# ── Study Material (Chapters + Materials) ──────────────────────────
+
+class ChapterListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = ChapterSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = Chapter.objects.all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('class_name'):
+            qs = qs.filter(class_name=p['class_name'])
+        if p.get('subject'):
+            qs = qs.filter(subject=p['subject'])
+        if p.get('search'):
+            q = p['search']
+            qs = qs.filter(Q(name__icontains=q) | Q(subject__icontains=q) | Q(class_name__icontains=q))
+        return qs
+
+
+class ChapterDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ChapterSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = Chapter.objects.all()
+
+
+class StudyMaterialListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = StudyMaterialSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StudyMaterial.objects.select_related('chapter').all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        p = self.request.query_params
+        if p.get('class_name'):
+            qs = qs.filter(class_name=p['class_name'])
+        if p.get('subject'):
+            qs = qs.filter(subject=p['subject'])
+        if p.get('chapter'):
+            qs = qs.filter(chapter_id=p['chapter'])
+        if p.get('status'):
+            qs = qs.filter(status=p['status'])
+        if p.get('search'):
+            q = p['search']
+            qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(notes__icontains=q))
+        return qs
+
+    def perform_create(self, serializer):
+        chapter = serializer.validated_data.get('chapter')
+        sy = current_session_year() or ''
+        serializer.save(
+            class_name=chapter.class_name if chapter else '',
+            subject=chapter.subject if chapter else '',
+            session=sy,
+        )
+
+
+class StudyMaterialDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = StudyMaterialSerializer
+    permission_classes = [IsSchoolAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    queryset = StudyMaterial.objects.select_related('chapter').all()
+
+    def perform_update(self, serializer):
+        chapter = serializer.validated_data.get('chapter', serializer.instance.chapter)
+        serializer.save(class_name=chapter.class_name, subject=chapter.subject)

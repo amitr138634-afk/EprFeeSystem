@@ -52,6 +52,12 @@ export default function CompleteDetailPage() {
     queryKey: ['blood-groups-complete-detail'],
     queryFn: () => masterApi.getBloodGroupMaster().then(listOf),
   })
+  const { data: sectionsRaw = [] } = useQuery({
+    queryKey: ['sections-complete-detail'],
+    queryFn: () => masterApi.getSectionMaster().then(listOf),
+  })
+  const sections = sectionsRaw.filter(s => s.status !== 'inactive')
+  const sectionLabel = s => s.section || s.name || s
 
   useEffect(() => {
     if (detail) setForm({ ...detail })
@@ -106,6 +112,18 @@ export default function CompleteDetailPage() {
       </div>
     )
   }
+
+  // Student.section stores either a SectionMaster id (newer students) or the literal
+  // section letter (older students) — resolve to the letter so the dropdown selects correctly.
+  const currentSectionLabel = (() => {
+    const raw = form.section
+    if (raw === null || raw === undefined || raw === '') return ''
+    if (/^\d+$/.test(String(raw))) {
+      const match = sections.find(s => String(s.id) === String(raw))
+      if (match) return sectionLabel(match)
+    }
+    return String(raw)
+  })()
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -190,7 +208,18 @@ export default function CompleteDetailPage() {
                   {classes.map(c => <option key={c.id} value={String(c.id)}>{c.class_name}</option>)}
                 </select>
               </div>
-              <div><label className="form-label">Section</label><input className="form-input" value={form.section} onChange={e => set('section', e.target.value)} /></div>
+              <div>
+                <label className="form-label">Section</label>
+                <select className="form-select" value={currentSectionLabel} onChange={e => set('section', e.target.value)}>
+                  <option value="">Select Section</option>
+                  {sections.map(s => (
+                    <option key={s.id} value={sectionLabel(s)}>{sectionLabel(s)}</option>
+                  ))}
+                  {currentSectionLabel && !sections.some(s => sectionLabel(s) === currentSectionLabel) && (
+                    <option value={currentSectionLabel}>{currentSectionLabel}</option>
+                  )}
+                </select>
+              </div>
               <div>
                 <label className="form-label">Type</label>
                 <select className="form-select" value={form.type} onChange={e => set('type', e.target.value)}>

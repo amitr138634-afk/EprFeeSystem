@@ -1,7 +1,7 @@
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest
+from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest, StaffSalaryDetail
 from .serializers import (
     StaffSerializer, StaffListSerializer, DepartmentSerializer,
     DesignationSerializer, DepartmentDesignationSerializer,
@@ -221,3 +221,111 @@ class LeaveBalanceView(APIView):
                 'balances': balances,
             })
         return Response(result)
+
+
+class StaffSalaryDetailView(APIView):
+    """GET  /staff/salary/          — list all teaching staff with their salary detail
+       GET  /staff/salary/<pk>/     — single staff salary
+       POST /staff/salary/<pk>/     — upsert salary detail for a staff"""
+    permission_classes = [IsSchoolAdmin]
+
+    def _serialize_salary(self, staff, sd=None):
+        return {
+            'staff_id':        staff.id,
+            'employee_id':     staff.employee_id,
+            'full_name':       staff.full_name,
+            'department':      staff.department.name if staff.department else '',
+            'designation':     staff.designation.name if staff.designation else '',
+            'staff_type':      staff.staff_type,
+            'photo':           staff.photo.url if staff.photo else None,
+            'salary_detail': {
+                'ctc':             float(sd.ctc)            if sd and sd.ctc       else None,
+                'basic':           float(sd.basic)          if sd else 0,
+                'hra':             float(sd.hra)            if sd else 0,
+                'ta':              float(sd.ta)             if sd else 0,
+                'da':              float(sd.da)             if sd else 0,
+                'actual_salary':   float(sd.actual_salary)  if sd else 0,
+                'pf':              float(sd.pf)             if sd else 0,
+                'esi':             float(sd.esi)            if sd else 0,
+                'tds':             float(sd.tds)            if sd else 0,
+                'other_deduction': float(sd.other_deduction) if sd else 0,
+                'net_salary':      float(sd.net_salary)     if sd else 0,
+                'bank_name':       sd.bank_name  if sd else '',
+                'account_no':      sd.account_no if sd else '',
+                'ifsc_code':       sd.ifsc_code  if sd else '',
+            } if sd else None,
+        }
+
+    def _salary_map(self, staff_list):
+        """Bulk-fetch salary details separately (not via select_related), so a
+        missing/unmigrated staff_salary_details table degrades to salary=None
+        per staff instead of 500ing the whole request."""
+        salary_map = {}
+        if staff_list:
+            try:
+                for sd in StaffSalaryDetail.objects.filter(staff_id__in=[s.id for s in staff_list]):
+                    salary_map[sd.staff_id] = sd
+            except Exception:
+                pass
+        return salary_map
+
+    def get(self, request, pk=None):
+        if pk:
+            staff = Staff.objects.select_related('department', 'designation').filter(id=pk).first()
+            if not staff:
+                return Response({'detail': 'Staff not found.'}, status=404)
+            sd = self._salary_map([staff]).get(staff.id)
+            return Response(self._serialize_salary(staff, sd))
+
+        dept_id    = request.query_params.get('department')
+        staff_type = request.query_params.get('staff_type', 'teaching')
+        qs = Staff.objects.select_related('department', 'designation').filter(status='active')
+        if staff_type:
+            qs = qs.filter(staff_type=staff_type)
+        if dept_id:
+            qs = qs.filter(department_id=dept_id)
+        staff_list = list(qs.order_by('department__name', 'first_name'))
+        salary_map = self._salary_map(staff_list)
+        return Response([self._serialize_salary(s, salary_map.get(s.id)) for s in staff_list])
+
+    def post(self, request, pk):
+        staff = Staff.objects.filter(id=pk).first()
+        if not staff:
+            return Response({'detail': 'Staff not found.'}, status=404)
+
+        d = request.data
+        sd, _ = StaffSalaryDetail.objects.get_or_create(staff=staff)
+
+        ctc = d.get('ctc')
+        if ctc is not None and str(ctc).strip() != '':
+            ctc = float(ctc)
+            basic  = round(ctc * 0.40, 2)
+            hra    = round(basic * 0.50, 2)
+            ta     = round(ctc * 0.05, 2)
+            da     = round(basic * 0.10, 2)
+            actual = round(basic + hra + ta + da, 2)
+            sd.ctc = ctc; sd.basic = basic; sd.hra = hra; sd.ta = ta; sd.da = da
+            sd.actual_salary = actual
+        else:
+            sd.ctc  = None
+            for f in ('basic', 'hra', 'ta', 'da'):
+                v = d.get(f)
+                if v is not None:
+                    setattr(sd, f, float(v))
+            sd.actual_salary = round(float(sd.basic) + float(sd.hra) + float(sd.ta) + float(sd.da), 2)
+
+        for f in ('pf', 'esi', 'tds', 'other_deduction'):
+            v = d.get(f)
+            if v is not None:
+                setattr(sd, f, float(v))
+
+        total_ded   = float(sd.pf) + float(sd.esi) + float(sd.tds) + float(sd.other_deduction)
+        sd.net_salary = round(float(sd.actual_salary) - total_ded, 2)
+
+        for f in ('bank_name', 'account_no', 'ifsc_code'):
+            v = d.get(f)
+            if v is not None:
+                setattr(sd, f, v)
+
+        sd.save()
+        return Response(self._serialize_salary(staff))

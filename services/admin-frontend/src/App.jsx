@@ -82,6 +82,7 @@ import BulkMarks from './pages/cce/BulkMarks'
 import RemarkMaster from './pages/cce/RemarkMaster'
 import SignatureMaster from './pages/cce/SignatureMaster'
 import OnlineClasses from './pages/cce/OnlineClasses'
+import SalaryDetail from './pages/administration/SalaryDetail'
 
 // School Admin — CCE / Subject Allocation
 import ClassAllocation from './pages/cce/ClassAllocation'
@@ -93,6 +94,12 @@ import MultipleSubjectMapping from './pages/cce/MultipleSubjectMapping'
 import GradeScale from './pages/academics/GradeScale'
 import CalculationMaster from './pages/academics/CalculationMaster'
 import ClassResults from './pages/academics/ClassResults'
+import DateSheet from './pages/academics/DateSheet'
+import StudentNotice from './pages/academics/StudentNotice'
+import StaffNotice from './pages/academics/StaffNotice'
+import CreateHomework from './pages/academics/CreateHomework'
+import HomeworkReport from './pages/academics/HomeworkReport'
+import StudyMaterial from './pages/academics/StudyMaterial'
 
 // School Admin — Report Card
 import GenerateReportCard from './pages/reportcard/GenerateReportCard'
@@ -192,6 +199,7 @@ export default function App() {
         <Route path="cce/remarks"         element={<SR roles={ADMIN_ONLY}><RemarkMaster /></SR>} />
         <Route path="cce/signatures"      element={<SR roles={ADMIN_ONLY}><SignatureMaster /></SR>} />
         <Route path="cce/online-classes"  element={<SR roles={ADMIN_ONLY}><OnlineClasses /></SR>} />
+        <Route path="administration/salary-detail" element={<SR roles={ADMIN_ONLY}><SalaryDetail /></SR>} />
 
         {/* ── CCE — Subject Allocation ─────────────────────────────── */}
         <Route path="cce/class-allocation"   element={<SR roles={ADMIN_ONLY}><ClassAllocation /></SR>} />
@@ -203,6 +211,12 @@ export default function App() {
         <Route path="academics/grade-scale" element={<SR roles={ADMIN_ONLY}><GradeScale /></SR>} />
         <Route path="academics/calculation" element={<SR roles={ADMIN_ONLY}><CalculationMaster /></SR>} />
         <Route path="academics/results"     element={<SR roles={SCHOOL_ROLES}><ClassResults /></SR>} />
+        <Route path="academics/student-notice" element={<SR roles={ADMIN_ONLY}><StudentNotice /></SR>} />
+        <Route path="academics/staff-notice"   element={<SR roles={ADMIN_ONLY}><StaffNotice /></SR>} />
+        <Route path="academics/datesheet"      element={<SR roles={ADMIN_ONLY}><DateSheet /></SR>} />
+        <Route path="academics/study-material" element={<SR roles={ADMIN_ONLY}><StudyMaterial /></SR>} />
+        <Route path="academics/homework/create" element={<SR roles={SCHOOL_ROLES}><CreateHomework /></SR>} />
+        <Route path="academics/homework/report" element={<SR roles={SCHOOL_ROLES}><HomeworkReport /></SR>} />
 
         {/* ── Masters ──────────────────────────────────────────────── */}
         <Route path="masters/subjects" element={<SR roles={ADMIN_ONLY}><MastersSubjects /></SR>} />

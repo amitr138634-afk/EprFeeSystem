@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard, UserCheck, GraduationCap, Wallet, Bus, Settings,
   Bell, Sun, Moon, Search, ChevronDown, LogOut, IndianRupee,
-  Menu, X,
+  Menu, X, Briefcase, Award,
 } from 'lucide-react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
@@ -12,11 +12,13 @@ import useAuthStore from '../../store/authStore'
 import { authApi, masterApi } from '../../services/api'
 
 const MENU_ICONS = {
-  frontdesk: UserCheck,
-  students:  GraduationCap,
-  feemgmt:   Wallet,
-  transport: Bus,
-  master:    Settings,
+  master:         Settings,
+  frontdesk:      UserCheck,
+  students:       GraduationCap,
+  feemgmt:        Wallet,
+  transport:      Bus,
+  administration: Briefcase,
+  certificates:   Award,
 }
 
 function useDarkMode() {
@@ -115,14 +117,14 @@ function NavPill({ entry }) {
     return () => document.removeEventListener('mousedown', h)
   }, [open])
 
-  const base = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 whitespace-nowrap'
+  const base = 'flex items-center gap-1 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 whitespace-nowrap'
   const active   = 'bg-gray-100 dark:bg-white/15 text-gray-900 dark:text-white'
   const inactive = 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white'
 
   if (!hasDropdown) {
     return (
       <NavLink to={entry.to} end={entry.to === '/'} className={({ isActive: a }) => clsx(base, (a || isActive) ? active : inactive)}>
-        <Icon size={15} className="shrink-0" />{entry.label}
+        <Icon size={14} className="shrink-0" />{entry.label}
       </NavLink>
     )
   }
@@ -130,9 +132,9 @@ function NavPill({ entry }) {
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen(v => !v)} className={clsx(base, isActive || open ? active : inactive)}>
-        <Icon size={15} className="shrink-0" />
+        <Icon size={14} className="shrink-0" />
         {entry.label}
-        <ChevronDown size={12} className={clsx('ml-0.5 transition-transform duration-200', open && 'rotate-180')} />
+        <ChevronDown size={11} className={clsx('ml-0 transition-transform duration-200', open && 'rotate-180')} />
       </button>
       {open && <DropPanel entry={entry} onClose={() => setOpen(false)} />}
     </div>
@@ -252,25 +254,18 @@ export default function TopNav() {
             </div>
           </Link>
 
-          <div className="w-px h-5 bg-gray-200 dark:bg-white/10 mx-1 hidden lg:block shrink-0" />
+          <div className="w-px h-5 bg-gray-200 dark:bg-white/10 mx-1 hidden xl:block shrink-0" />
 
           {/* ── Desktop nav pills ── */}
-          <div className="hidden lg:flex items-center gap-0.5 flex-1 min-w-0">
+          <div className="hidden xl:flex items-center gap-0.5 flex-1 min-w-0">
             {nav.map(entry => <NavPill key={entry.code} entry={entry} />)}
           </div>
 
+          {/* spacer for < xl so right actions stay right */}
+          <div className="flex-1 xl:hidden" />
+
           {/* ── Right actions ── */}
-          <div className="flex items-center gap-1.5 ml-auto shrink-0">
-            {/* Session badge */}
-            {currentSession?.session_year && (
-              <span className="hidden md:inline-flex items-center px-3 py-1.5 rounded-lg
-                               border border-gray-200 dark:border-white/15
-                               bg-gray-50 dark:bg-white/[0.08]
-                               text-[12px] font-semibold text-blue-600 dark:text-blue-300
-                               shrink-0 whitespace-nowrap">
-                {currentSession.session_year}
-              </span>
-            )}
+          <div className="flex items-center gap-1.5 ml-auto shrink-0 pl-2 xl:border-l xl:border-gray-200 dark:xl:border-white/10 relative z-10 bg-white dark:bg-[#0F172A]">
 
             {/* Dark mode */}
             <button onClick={toggleDark}
@@ -327,9 +322,9 @@ export default function TopNav() {
               )}
             </div>
 
-            {/* Hamburger (mobile) */}
+            {/* Hamburger (mobile / < xl) */}
             <button onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-8 h-8 flex items-center justify-center rounded-xl
+              className="xl:hidden w-8 h-8 flex items-center justify-center rounded-xl
                          text-gray-500 dark:text-slate-400
                          hover:text-gray-900 dark:hover:text-white
                          hover:bg-gray-100 dark:hover:bg-white/10 transition-all">

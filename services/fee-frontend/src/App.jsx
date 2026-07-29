@@ -37,6 +37,9 @@ import DynamicReport from './pages/students/DynamicReport'
 import IDCard from './pages/students/IDCard'
 import IDCardPrint from './pages/students/IDCardPrint'
 import ClasswiseStrength from './pages/students/ClasswiseStrength'
+import TcIssuedReport from './pages/students/TcIssuedReport'
+import CancelledAdmissions from './pages/students/CancelledAdmissions'
+import CreateSibling from './pages/students/CreateSibling'
 import StudentListReport from './pages/students/StudentListReport'
 import ChangeAdmissionNo from './pages/students/ChangeAdmissionNo'
 import AdmissionQuery from './pages/frontdesk/AdmissionQuery'
@@ -51,6 +54,7 @@ import HalfDaySlip from './pages/frontdesk/HalfDaySlip'
 import AddShortLeave from './pages/frontdesk/AddShortLeave'
 import ShortLeaveList from './pages/frontdesk/ShortLeaveList'
 import ChangeSection from './pages/students/ChangeSection'
+import SalaryDetail from './pages/administration/SalaryDetail'
 import ClassMaster from './pages/masters/ClassMaster'
 import SectionMaster from './pages/masters/SectionMaster'
 import SecMaster from './pages/masters/SecMaster'
@@ -65,8 +69,11 @@ import AttendanceMaster from './pages/masters/AttendanceMaster'
 import CertificateMaster from './pages/masters/CertificateMaster'
 import ActivityLog from './pages/masters/ActivityLog'
 import CharacterCertificate from './pages/certificates/CharacterCertificate'
+import CharacterCertificateForm from './pages/certificates/CharacterCertificateForm'
 import TransferCertificate from './pages/certificates/TransferCertificate'
+import TransferCertificateForm from './pages/certificates/TransferCertificateForm'
 import BonafideCertificate from './pages/certificates/BonafideCertificate'
+import BonafideCertificateForm from './pages/certificates/BonafideCertificateForm'
 
 // Fee Management
 import PayFeeNew from './pages/feemgmt/PayFee'
@@ -79,6 +86,20 @@ import CertificateUploadPage from './pages/feemgmt/CertificateUploadPage'
 import FeeSummary from './pages/feemgmt/FeeSummary'
 import FeeTransaction from './pages/feemgmt/FeeTransaction'
 import DefaulterReport from './pages/feemgmt/DefaulterReport'
+import DateWiseDefaulterReport from './pages/feemgmt/DateWiseDefaulterReport'
+import StudentLedgerList from './pages/feemgmt/StudentLedgerList'
+import StudentLedgerDetail from './pages/feemgmt/StudentLedgerDetail'
+import DiscountApprovals from './pages/feemgmt/DiscountApprovals'
+import DiscountReport from './pages/feemgmt/DiscountReport'
+
+// Book Inventory
+import InventoryDashboard from './pages/inventory/InventoryDashboard'
+import BookList from './pages/inventory/BookList'
+import InventoryCategoryMaster from './pages/inventory/CategoryMaster'
+import AuthorMaster from './pages/inventory/AuthorMaster'
+import PublisherMaster from './pages/inventory/PublisherMaster'
+import StockTransactions from './pages/inventory/StockTransactions'
+import InventoryReports from './pages/inventory/InventoryReports'
 
 // Placeholder for unbuilt pages
 import { Clock } from 'lucide-react'
@@ -138,6 +159,16 @@ export default function App() {
         <Route path="feemgmt/fee-summary"     element={<FeeSummary />} />
         <Route path="feemgmt/fee-transaction" element={<FeeTransaction />} />
         <Route path="feemgmt/defaulter-report" element={<DefaulterReport />} />
+        <Route path="feemgmt/discount-approvals" element={<DiscountApprovals />} />
+
+        {/* ── Book Inventory ──────────────────────────────────────── */}
+        <Route path="feemgmt/inventory/dashboard"  element={<InventoryDashboard />} />
+        <Route path="feemgmt/inventory/books"      element={<BookList />} />
+        <Route path="feemgmt/inventory/categories" element={<InventoryCategoryMaster />} />
+        <Route path="feemgmt/inventory/authors"    element={<AuthorMaster />} />
+        <Route path="feemgmt/inventory/publishers" element={<PublisherMaster />} />
+        <Route path="feemgmt/inventory/stock"      element={<StockTransactions />} />
+        <Route path="feemgmt/inventory/reports"    element={<InventoryReports />} />
 
         {/* ── Books ─────────────────────────────────────────────── */}
         <Route path="fees/books/sets"         element={<BookSets />} />
@@ -154,7 +185,8 @@ export default function App() {
         {/* ── History & Ledger ───────────────────────────────────── */}
         <Route path="fees/receipts"           element={<ReceiptHistory />} />
         <Route path="fees/late-fine-history"  element={<CS title="Previous Late Fine" />} />
-        <Route path="fees/ledger"             element={<CS title="Student Fee Ledger" />} />
+        <Route path="fees/ledger"             element={<StudentLedgerList />} />
+        <Route path="feemgmt/student-ledger/:studentId" element={<StudentLedgerDetail />} />
 
         {/* ── Fee Reports ────────────────────────────────────────── */}
         <Route path="fees/reports/daily"      element={<DailyCollection />} />
@@ -162,11 +194,11 @@ export default function App() {
         <Route path="fees/reports/classwise"  element={<ClasswiseCollectionReport />} />
         <Route path="fees/reports/headwise"   element={<HeadwiseCollectionReport />} />
         <Route path="fees/reports/payment-mode" element={<CS title="Payment Mode Report" />} />
-        <Route path="fees/reports/discount"   element={<CS title="Discount Report" />} />
+        <Route path="fees/reports/discount"   element={<DiscountReport />} />
         <Route path="fees/reports/cheque"     element={<CS title="Cheque Status Report" />} />
         <Route path="fees/reports/audit"      element={<CS title="Audit Log Report" />} />
         <Route path="fees/defaulters"         element={<FeeDefaulters />} />
-        <Route path="fees/defaulters/datewise"element={<CS title="Date-wise Outstanding" />} />
+        <Route path="fees/defaulters/datewise" element={<DateWiseDefaulterReport />} />
 
         {/* ── Transport ─────────────────────────────────────────── */}
         <Route path="transport/vehicles"               element={<BusMasterPage />} />
@@ -196,13 +228,13 @@ export default function App() {
         <Route path="students/id-card/print"      element={<IDCardPrint />} />
         <Route path="students/edit-master"        element={<CS title="Student Edit Master" />} />
         <Route path="students/change-section"     element={<ChangeSection />} />
-        <Route path="students/sibling"            element={<CS title="Create Sibling" />} />
+        <Route path="students/sibling"            element={<CreateSibling />} />
         <Route path="students/promote"            element={<PromoteStudent />} />
         <Route path="students/demote"             element={<DemoteStudent />} />
         <Route path="students/reports/strength"   element={<ClasswiseStrength />} />
         <Route path="students/reports/list"       element={<StudentListReport />} />
-        <Route path="students/reports/cancelled"  element={<CS title="Cancelled Admissions" />} />
-        <Route path="students/reports/tc"         element={<CS title="TC Issued" />} />
+        <Route path="students/reports/cancelled"  element={<CancelledAdmissions />} />
+        <Route path="students/reports/tc"         element={<TcIssuedReport />} />
         <Route path="students/reports/age"        element={<CS title="Age Calculator Report" />} />
         <Route path="students/reports/category"   element={<CS title="Admission Category Report" />} />
 
@@ -231,8 +263,11 @@ export default function App() {
 
         {/* ── Certificates ───────────────────────────────────────── */}
         <Route path="certificates/character" element={<CharacterCertificate />} />
+        <Route path="certificates/character/:studentId" element={<CharacterCertificateForm />} />
         <Route path="certificates/transfer"  element={<TransferCertificate />} />
+        <Route path="certificates/transfer/:studentId" element={<TransferCertificateForm />} />
         <Route path="certificates/bonafide"  element={<BonafideCertificate />} />
+        <Route path="certificates/bonafide/:studentId" element={<BonafideCertificateForm />} />
 
         {/* ── Master ─────────────────────────────────────────────── */}
         <Route path="masters/classes"                 element={<ClassMaster />} />
@@ -251,6 +286,9 @@ export default function App() {
         <Route path="masters/attendance-status"       element={<AttendanceMaster />} />
         <Route path="masters/certificates"            element={<CertificateMaster />} />
         <Route path="masters/activity-log"            element={<ActivityLog />} />
+
+        {/* ── Administration ─────────────────────────────────────── */}
+        <Route path="administration/salary-detail"    element={<SalaryDetail />} />
       </Route>
     </Routes>
   )

@@ -2,6 +2,9 @@ from rest_framework import serializers
 from .models import (
     ExamType, StudentSubject, Marks, Remark, SignatureMaster, GradeScale,
     Grade, Test, CoScholasticSubject,
+    DateSheet, StudentNotice, StaffNotice,
+    Homework, HomeworkStudent,
+    Chapter, StudyMaterial,
 )
 
 
@@ -143,3 +146,117 @@ class CoScholasticSubjectSerializer(serializers.ModelSerializer):
         model = CoScholasticSubject
         fields = '__all__'
         read_only_fields = ['id', 'session']
+
+
+class DateSheetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DateSheet
+        fields = '__all__'
+        read_only_fields = ['id', 'session', 'created_at', 'updated_at']
+
+
+class StudentNoticeSerializer(serializers.ModelSerializer):
+    attachment_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentNotice
+        fields = '__all__'
+        # sender is auto-filled from the logged-in user on the server.
+        read_only_fields = ['id', 'sender', 'session', 'created_at', 'updated_at']
+
+    def get_attachment_url(self, obj):
+        if not obj.attachment:
+            return None
+        request = self.context.get('request')
+        url = obj.attachment.url
+        return request.build_absolute_uri(url) if request else url
+
+
+class StaffNoticeSerializer(serializers.ModelSerializer):
+    attachment_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StaffNotice
+        fields = '__all__'
+        read_only_fields = ['id', 'session', 'created_at', 'updated_at']
+
+    def get_attachment_url(self, obj):
+        if not obj.attachment:
+            return None
+        request = self.context.get('request')
+        url = obj.attachment.url
+        return request.build_absolute_uri(url) if request else url
+
+
+class HomeworkStudentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HomeworkStudent
+        fields = ['id', 'student_id', 'student_name', 'admission_no']
+
+
+class HomeworkSerializer(serializers.ModelSerializer):
+    file_url = serializers.SerializerMethodField()
+    assigned_count = serializers.SerializerMethodField()
+    assigned_students = HomeworkStudentSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Homework
+        fields = '__all__'
+        read_only_fields = ['id', 'session', 'created_at', 'updated_at']
+
+    def get_file_url(self, obj):
+        if not obj.file:
+            return None
+        request = self.context.get('request')
+        url = obj.file.url
+        return request.build_absolute_uri(url) if request else url
+
+    def get_assigned_count(self, obj):
+        return obj.assigned_students.count()
+
+
+class ChapterSerializer(serializers.ModelSerializer):
+    material_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Chapter
+        fields = '__all__'
+        read_only_fields = ['id', 'session', 'created_at', 'updated_at']
+
+    def get_material_count(self, obj):
+        return obj.materials.count()
+
+    def validate(self, data):
+        # Chapter unique per (class, subject, name).
+        class_name = data.get('class_name', getattr(self.instance, 'class_name', ''))
+        subject = data.get('subject', getattr(self.instance, 'subject', ''))
+        name = data.get('name', getattr(self.instance, 'name', ''))
+        qs = Chapter.objects.filter(class_name=class_name, subject=subject, name__iexact=name)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('This chapter already exists for the class & subject.')
+        return data
+
+
+class StudyMaterialSerializer(serializers.ModelSerializer):
+    chapter_name = serializers.CharField(source='chapter.name', read_only=True)
+    pdf_url = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudyMaterial
+        fields = '__all__'
+        read_only_fields = ['id', 'class_name', 'subject', 'session', 'created_at', 'updated_at']
+
+    def _abs(self, f):
+        if not f:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(f.url) if request else f.url
+
+    def get_pdf_url(self, obj):
+        return self._abs(obj.pdf)
+
+    def get_image_url(self, obj):
+        return self._abs(obj.image)

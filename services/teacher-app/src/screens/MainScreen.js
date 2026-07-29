@@ -4,13 +4,15 @@ import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native
 import HomeScreen from './HomeScreen'
 import UpdateDetailScreen from './UpdateDetailScreen'
 import ApplyLeaveScreen from './ApplyLeaveScreen'
+import ViewTimetableScreen from './ViewTimetableScreen'
 
 // Lightweight, dependency-free bottom tab navigation.
 // New tabs/menus are added here — one entry per tab.
 const TABS = [
-  { key: 'home',   label: 'Home',          icon: '🏠', component: HomeScreen },
-  { key: 'detail', label: 'Update Detail',  icon: '📝', component: UpdateDetailScreen },
-  { key: 'leave',  label: 'Apply Leave',    icon: '🗓️', component: ApplyLeaveScreen },
+  { key: 'home',      label: 'Home',          icon: '🏠', component: HomeScreen },
+  { key: 'timetable', label: 'Timetable',     icon: '📅', component: ViewTimetableScreen },
+  { key: 'detail',    label: 'Update Detail', icon: '📝', component: UpdateDetailScreen },
+  { key: 'leave',     label: 'Apply Leave',   icon: '🗓️', component: ApplyLeaveScreen },
 ]
 
 export default function MainScreen() {

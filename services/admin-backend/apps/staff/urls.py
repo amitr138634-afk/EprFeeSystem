@@ -17,4 +17,6 @@ urlpatterns = [
     path('leave-requests/', views.LeaveRequestListCreateView.as_view(), name='leave-request-list'),
     path('leave-requests/<int:pk>/action/', views.LeaveRequestApproveView.as_view(), name='leave-request-action'),
     path('leave-balance/', views.LeaveBalanceView.as_view(), name='leave-balance'),
+    path('salary/', views.StaffSalaryDetailView.as_view(), name='staff-salary-list'),
+    path('salary/<int:pk>/', views.StaffSalaryDetailView.as_view(), name='staff-salary-detail'),
 ]

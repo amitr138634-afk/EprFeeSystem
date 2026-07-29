@@ -10,15 +10,12 @@ from .models import ClassMaster, SectionMaster
 
 
 def get_class_master_for_student(student):
+    # Classes are global (not session-wise) — resolve by id, then by name.
     class_master = None
     if str(student.class_name).isdigit():
-        class_master = ClassMaster.objects.filter(
-            id=student.class_name, session=student.session
-        ).first()
+        class_master = ClassMaster.objects.filter(id=student.class_name).first()
     if class_master is None:
-        class_master = ClassMaster.objects.filter(
-            class_name=student.class_name, session=student.session
-        ).first()
+        class_master = ClassMaster.objects.filter(class_name=student.class_name).first()
     return class_master
 
 
@@ -48,7 +45,8 @@ def class_name_lookup_map(session=None):
     resolve_student_class_section per-student isn't practical (e.g. .values()
     GROUP BY queries already collapsed to raw class_name/section values).
     """
-    classes = ClassMaster.objects.filter(session=session) if session else ClassMaster.objects.all()
+    # Classes are global (not session-wise); `session` kept for signature compat.
+    classes = ClassMaster.objects.all()
     mapping = {}
     for c in classes:
         mapping[str(c.id)] = c.class_name

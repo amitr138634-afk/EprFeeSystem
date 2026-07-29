@@ -51,7 +51,8 @@ class FeeAmount(models.Model):
 class FeeHead(models.Model):
     # id auto-increment by default
     # Session is injected from the active session (see SessionScopedMixin); no hardcoded default.
-    session = models.CharField(max_length=20, blank=True)
+    # unique: one Fee Heads configuration per session — re-saving must go through edit, not create.
+    session = models.CharField(max_length=20, blank=True, unique=True)
     head1 = models.CharField(max_length=100, blank=True, null=True)
     head2 = models.CharField(max_length=100, blank=True, null=True)
     head3 = models.CharField(max_length=100, blank=True, null=True)
@@ -151,6 +152,7 @@ class StudentFeeHeadMonthDiscount(models.Model):
     discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     session = models.CharField(max_length=20)
     remarks = models.CharField(max_length=200, blank=True)
+    category_name = models.CharField(max_length=100, blank=True)  # set when applied via a Discount Category; blank = manual/"Random"
     created_by = models.IntegerField(null=True, blank=True)  # user id who applied the discount
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -446,6 +448,66 @@ class FeePaid(models.Model):
 
     def __str__(self):
         return f'{self.stu_id} - {self.type} - ₹{self.amount} ({self.rec_no})'
+
+
+class FeePaidOnline(models.Model):
+    """Razorpay online payment staging table.
+    Created when order is initiated; status updated on payment success/failure.
+    On success, a corresponding FeePaid row is also created."""
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('success', 'Success'),
+        ('failed', 'Failed'),
+    ]
+
+    stu_id        = models.IntegerField()
+    admission_no  = models.CharField(max_length=50)
+    student_name  = models.CharField(max_length=200)
+    class_name    = models.CharField(max_length=100)
+    section       = models.CharField(max_length=10, blank=True)
+    session       = models.CharField(max_length=20)
+    month         = models.CharField(max_length=20, blank=True, null=True)
+
+    head1  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head2  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head3  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head4  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head5  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head6  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head7  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head8  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head9  = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head10 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head11 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head12 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head13 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head14 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head15 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head16 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head17 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head18 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head19 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    head20 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    total_amount          = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # Multi-month payments: {"apr": {"1": 40.0, "2": 60.0}, "may": {"1": 100.0}}.
+    # Empty for the legacy single-month path (month/head1..head20 above cover it).
+    months_breakdown      = models.JSONField(default=dict, blank=True)
+    razorpay_order_id     = models.CharField(max_length=100, unique=True)
+    razorpay_payment_id   = models.CharField(max_length=100, blank=True, null=True)
+    razorpay_signature    = models.CharField(max_length=256, blank=True, null=True)
+    status                = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    fee_paid_rec_no       = models.CharField(max_length=50, blank=True, null=True)  # rec_no of the FeePaid row created on success
+
+    created_at  = models.DateTimeField(auto_now_add=True)
+    updated_at  = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'fee_paid_online'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.admission_no} - ₹{self.total_amount} ({self.status})'
 
 
 class StudentFeeDetail(models.Model):
@@ -839,6 +901,128 @@ class DiscountCategory(models.Model):
     def __str__(self):
         return f'{self.name} ({self.session})'
 
+
+
+# ---------------------------------------------------------------------------
+# Unmanaged mirrors of admin-backend staff tables (same tenant DB, school_1).
+# managed=False — Django reads/writes the existing tables; no migrations created.
+# app_label='fees' (implicit from module) → TenantDatabaseRouter routes to school_1.
+# ---------------------------------------------------------------------------
+
+class StaffDepartment(models.Model):
+    name = models.CharField(max_length=100)
+    status = models.CharField(max_length=10, default='active')
+
+    class Meta:
+        managed = False
+        db_table = 'departments'
+
+    def __str__(self):
+        return self.name
+
+
+class StaffDesignation(models.Model):
+    name = models.CharField(max_length=100)
+    status = models.CharField(max_length=10, default='active')
+
+    class Meta:
+        managed = False
+        db_table = 'designations'
+
+    def __str__(self):
+        return self.name
+
+
+class StaffProxy(models.Model):
+    employee_id = models.CharField(max_length=20)
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    email = models.EmailField()
+    phone = models.CharField(max_length=15)
+    staff_type = models.CharField(max_length=15)
+    status = models.CharField(max_length=10)
+    department = models.ForeignKey(StaffDepartment, on_delete=models.DO_NOTHING, null=True)
+    designation = models.ForeignKey(StaffDesignation, on_delete=models.DO_NOTHING, null=True)
+    joining_date = models.DateField()
+
+    class Meta:
+        managed = False
+        db_table = 'staff'
+
+    def __str__(self):
+        return f'{self.first_name} {self.last_name}'
+
+
+class StaffSalaryDetailProxy(models.Model):
+    staff = models.OneToOneField(StaffProxy, on_delete=models.DO_NOTHING, related_name='salary_detail')
+    ctc = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    basic = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    hra = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    ta = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    da = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    actual_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    pf = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    esi = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tds = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    other_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    bank_name = models.CharField(max_length=100, blank=True)
+    account_no = models.CharField(max_length=20, blank=True)
+    ifsc_code = models.CharField(max_length=15, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = False
+        db_table = 'staff_salary_details'
+
+    def __str__(self):
+        return f'Salary — staff_id={self.staff_id}'
+
+
+class DiscountApprovalRequest(models.Model):
+    """A batch discount request awaiting school-admin sign-off. Created by
+    ApplyDiscountPage's 'Send for Approval' path (the alternative to
+    applying directly into StudentFeeHeadMonthDiscount). `rows` holds the
+    exact per-head-per-month breakdown the requester reviewed, so approval
+    replays precisely what was asked for (re-validated against current dues
+    at approve time, not re-derived from scratch)."""
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
+
+    stu_id = models.IntegerField()
+    student_name = models.CharField(max_length=200, blank=True)
+    admission_no = models.CharField(max_length=20, blank=True)
+    class_name = models.CharField(max_length=50, blank=True)
+    section = models.CharField(max_length=10, blank=True)
+    session = models.CharField(max_length=20)
+
+    category_id = models.IntegerField(null=True, blank=True)
+    category_name = models.CharField(max_length=100, blank=True)
+
+    rows = models.JSONField(default=list)  # [{head_number, head_name, month, month_name, discount_amount, due}]
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    request_remarks = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+
+    requested_by = models.IntegerField(null=True, blank=True)
+    requested_by_name = models.CharField(max_length=200, blank=True)
+    reviewed_by = models.IntegerField(null=True, blank=True)
+    reviewed_by_name = models.CharField(max_length=200, blank=True)
+    review_remarks = models.CharField(max_length=300, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'discount_approval_requests'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.student_name} — ₹{self.total_amount} ({self.status})'
 
 
 class ActivityLog(models.Model):

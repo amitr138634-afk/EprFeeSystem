@@ -50,11 +50,17 @@ TREE = [
         ]},
     ]},
     {'code': 'academics', 'label': 'Academics', 'children': [
-        {'code': 'academics.grade_scale', 'label': 'Grade Scale', 'url_path': '/academics/grade-scale'},
-        {'code': 'academics.calculation', 'label': 'Calculation Master', 'url_path': '/academics/calculation'},
-        {'code': 'academics.results', 'label': 'Class Results', 'url_path': '/academics/results'},
+        {'code': 'academics.student_notice', 'label': 'Student Notice', 'url_path': '/academics/student-notice'},
+        {'code': 'academics.staff_notice', 'label': 'Staff Notice', 'url_path': '/academics/staff-notice'},
+        {'code': 'academics.datesheet', 'label': 'Date Sheet', 'url_path': '/academics/datesheet'},
+        {'code': 'academics.study_material', 'label': 'Study Material', 'url_path': '/academics/study-material'},
+    ]},
+    {'code': 'homework', 'label': 'Homework', 'children': [
+        {'code': 'homework.create', 'label': 'Create Homework', 'url_path': '/academics/homework/create'},
+        {'code': 'homework.view', 'label': 'View Homework', 'url_path': '/academics/homework/report'},
     ]},
     {'code': 'masters', 'label': 'Masters', 'children': [
+        {'code': 'masters.grade_scale', 'label': 'Grade Scale', 'url_path': '/academics/grade-scale'},
         {'code': 'masters.subjects', 'label': 'Subject Master', 'url_path': '/masters/subjects'},
         {'code': 'masters.periods', 'label': 'Period Master', 'url_path': '/masters/periods'},
         {'code': 'masters.grade', 'label': 'Grade Master', 'url_path': '/cce/grade-master'},
@@ -120,6 +126,11 @@ TREE = [
             {'code': 'library.reports.lost', 'label': 'Lost Books', 'url_path': '/library/reports/lost'},
             {'code': 'library.reports.popular', 'label': 'Popular Books', 'url_path': '/library/reports/popular'},
             {'code': 'library.reports.member_history', 'label': 'Member History', 'url_path': '/library/reports/member-history'},
+        ]},
+    ]},
+    {'code': 'administration', 'label': 'Administration', 'children': [
+        {'code': 'administration.salary', 'label': 'Salary', 'children': [
+            {'code': 'administration.salary.detail', 'label': 'Salary Detail', 'url_path': '/administration/salary-detail'},
         ]},
     ]},
 ]

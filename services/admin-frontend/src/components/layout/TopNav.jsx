@@ -114,6 +114,17 @@ const SCHOOL_ADMIN_NAV = [
     ],
   },
   {
+    label: 'Administration',
+    groups: [
+      {
+        title: 'Salary',
+        items: [
+          { label: 'Salary Detail', to: '/administration/salary-detail' },
+        ],
+      },
+    ],
+  },
+  {
     label: 'Report Card',
     items: [
       { label: 'Generate Report Card', to: '/report-card/generate' },

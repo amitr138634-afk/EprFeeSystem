@@ -8,7 +8,7 @@ class ClassSectionMasterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassSectionMaster
-        fields = ['id', 'class_master', 'class_name', 'section_name', 'status', 'session']
+        fields = ['id', 'class_master', 'class_name', 'section_name', 'status']
 
 
 class ClassMasterSerializer(serializers.ModelSerializer):
@@ -16,7 +16,7 @@ class ClassMasterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ClassMaster
-        fields = ['id', 'class_name', 'status', 'session', 'sections']
+        fields = ['id', 'class_name', 'display_order', 'status', 'sections']
 
 
 class StudentSerializer(serializers.ModelSerializer):

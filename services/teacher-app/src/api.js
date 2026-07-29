@@ -28,6 +28,7 @@ export const teacherApi = {
   leaveTypes: () => api.get('/auth/teacher/leave-types/'),
   myLeaves: () => api.get('/auth/teacher/leaves/'),
   applyLeave: (data) => api.post('/auth/teacher/leaves/', data),
+  timetable: () => api.get('/auth/teacher/timetable/'),
 }
 
 export default api

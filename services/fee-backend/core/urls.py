@@ -27,4 +27,5 @@ urlpatterns = [
     path('api/students/', include('apps.students.urls')),
     path('api/frontdesk/', include('apps.frontdesk.urls')),
     path('api/masters/', include('apps.masters.urls')),
+    path('api/inventory/', include('apps.inventory.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

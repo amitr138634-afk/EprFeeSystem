@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Save, Wallet } from 'lucide-react'
+import { ArrowLeft, Save, Wallet, Pencil } from 'lucide-react'
 import { feeApi } from '../../services/api'
 
 const MONTHS = [
@@ -24,6 +24,7 @@ export default function PayFeePage() {
   const [fromMonth, setFromMonth] = useState(MONTHS[0].v)
   const [toMonth, setToMonth] = useState(MONTHS[0].v)
   const [cells, setCells] = useState({})
+  const [editMode, setEditMode] = useState(false)
   const [mode, setMode] = useState('cash')
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [transId, setTransId] = useState('')
@@ -77,6 +78,54 @@ export default function PayFeePage() {
     }
     return map
   }, [student])
+
+  // Every (month, head) cell in the currently-selected range, in the order
+  // heads should be filled when a lump-sum Total Amount is distributed —
+  // month by month through the range, Head 1 first within each month.
+  const orderedCells = useMemo(() => {
+    if (!student) return []
+    const list = []
+    for (const m of monthRange) {
+      for (const head of student.fee_structure) {
+        const balance = balanceLookup[`${m.v}_${head.head_number}`] || 0
+        if (balance > 0) list.push({ month: m.v, headNumber: head.head_number, balance })
+      }
+    }
+    return list
+  }, [student, monthRange, balanceLookup])
+
+  // Selecting a range defaults every cell to its full due amount (so Total
+  // Amount defaults to "pay everything due"), read-only until Edit is clicked.
+  useEffect(() => {
+    if (orderedCells.length === 0) return
+    setEditMode(false)
+    setCells(() => {
+      const next = {}
+      for (const { month, headNumber, balance } of orderedCells) {
+        next[month] = { ...next[month], [headNumber]: { amount: String(balance), discount: '' } }
+      }
+      return next
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromMonth, toMonth, student])
+
+  // Typing a lump sum into Total Amount fills cells in orderedCells order —
+  // Head 1 of the first month first, then the next head, then the next
+  // month — capping each cell at its own due balance, until the amount runs out.
+  const distributeTotal = (value) => {
+    const num = value === '' ? null : parseFloat(value)
+    setCells(prev => {
+      const next = {}
+      let remaining = num === null || isNaN(num) ? 0 : Math.max(0, num)
+      for (const { month, headNumber, balance } of orderedCells) {
+        const existing = prev[month]?.[headNumber] || {}
+        const assign = Math.min(remaining, balance)
+        remaining -= assign
+        next[month] = { ...next[month], [headNumber]: { ...existing, amount: assign > 0 ? String(assign) : '' } }
+      }
+      return next
+    })
+  }
 
   // Clamps the edited field so amount + discount can never exceed the
   // month/head's due balance — typing 300 when only ₹100 is due gets capped
@@ -217,55 +266,72 @@ export default function PayFeePage() {
               From Month must come before or equal to To Month (academic year: April → March).
             </div>
           ) : (
-            <div className="table-container max-h-[28rem] overflow-y-auto">
-              <table className="data-table text-sm">
-                <thead>
-                  <tr>
-                    <th className="sticky left-0 bg-white z-10">Month</th>
-                    {student.fee_structure.map(h => (
-                      <th key={h.head_number} className="text-center min-w-[160px]">{h.head_name}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {monthRange.map(m => (
-                    <tr key={m.v}>
-                      <td className="font-medium text-gray-900 sticky left-0 bg-white">{m.l}</td>
-                      {student.fee_structure.map(head => {
-                        const balance = balanceLookup[`${m.v}_${head.head_number}`] || 0
-                        const cell = cells[m.v]?.[head.head_number] || {}
-                        return (
-                          <td key={head.head_number} className="text-center">
-                            <input
-                              type="number" min="0" max={balance} step="0.01"
-                              value={cell.amount ?? ''}
-                              onChange={e => setCell(m.v, head.head_number, 'amount', e.target.value)}
-                              placeholder={`Due ₹${balance.toLocaleString('en-IN')}`}
-                              className="form-input text-right w-full text-sm mb-1"
-                              disabled={balance <= 0}
-                            />
-                            <input
-                              type="number" min="0" max={balance} step="0.01"
-                              value={cell.discount ?? ''}
-                              onChange={e => setCell(m.v, head.head_number, 'discount', e.target.value)}
-                              placeholder="Discount"
-                              className="form-input text-right w-full text-xs py-1 border-dashed"
-                              disabled={balance <= 0}
-                            />
-                          </td>
-                        )
-                      })}
+            <>
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-gray-500">
+                  {editMode ? 'Editing fee head amounts — adjust any cell below.' : 'Showing full due amount per fee head. Click Edit to change.'}
+                </p>
+                <button type="button" onClick={() => setEditMode(v => !v)} className={editMode ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}>
+                  <Pencil size={13} /> {editMode ? 'Done Editing' : 'Edit'}
+                </button>
+              </div>
+
+              <div className="table-container max-h-[28rem] overflow-y-auto">
+                <table className="data-table text-sm">
+                  <thead>
+                    <tr>
+                      <th className="sticky left-0 bg-white z-10">Month</th>
+                      {student.fee_structure.map(h => (
+                        <th key={h.head_number} className="text-center min-w-[160px]">{h.head_name}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {monthRange.map(m => (
+                      <tr key={m.v}>
+                        <td className="font-medium text-gray-900 sticky left-0 bg-white">{m.l}</td>
+                        {student.fee_structure.map(head => {
+                          const balance = balanceLookup[`${m.v}_${head.head_number}`] || 0
+                          const cell = cells[m.v]?.[head.head_number] || {}
+                          return (
+                            <td key={head.head_number} className="text-center">
+                              <input
+                                type="number" min="0" max={balance} step="0.01"
+                                value={cell.amount ?? ''}
+                                onChange={e => setCell(m.v, head.head_number, 'amount', e.target.value)}
+                                placeholder={`Due ₹${balance.toLocaleString('en-IN')}`}
+                                className="form-input text-right w-full text-sm mb-1 disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:bg-slate-800/50"
+                                disabled={balance <= 0 || !editMode}
+                              />
+                              <input
+                                type="number" min="0" max={balance} step="0.01"
+                                value={cell.discount ?? ''}
+                                onChange={e => setCell(m.v, head.head_number, 'discount', e.target.value)}
+                                placeholder="Discount"
+                                className="form-input text-right w-full text-xs py-1 border-dashed disabled:bg-gray-50 disabled:text-gray-500 dark:disabled:bg-slate-800/50"
+                                disabled={balance <= 0 || !editMode}
+                              />
+                            </td>
+                          )
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           <div className="flex gap-3">
-            <div className="flex-1 bg-green-50 border border-green-200 rounded-lg px-4 py-3 flex justify-between items-center">
-              <span className="text-sm font-semibold text-gray-700">Total Amount</span>
-              <span className="text-xl font-bold text-green-700">₹{totalAmount.toLocaleString('en-IN')}</span>
+            <div className="flex-1 bg-green-50 border border-green-200 rounded-lg px-4 py-3 flex justify-between items-center gap-3">
+              <span className="text-sm font-semibold text-gray-700 shrink-0">Total Amount</span>
+              <input
+                type="number" min="0" step="0.01"
+                value={totalAmount === 0 ? '' : totalAmount}
+                onChange={e => distributeTotal(e.target.value)}
+                placeholder="0"
+                className="w-32 text-right text-xl font-bold text-green-700 bg-transparent border-0 p-0 focus:outline-none focus:ring-0"
+              />
             </div>
             {totalDiscount > 0 && (
               <div className="flex-1 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex justify-between items-center">

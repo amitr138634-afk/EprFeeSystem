@@ -15,24 +15,16 @@ from .serializers import (
     AttendanceMasterSerializer, CertificateMasterSerializer,
 )
 from utils.permissions import IsSchoolAdmin
-from utils.session import SessionScopedMixin
 
 
-class ClassMasterListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+class ClassMasterListCreateView(generics.ListCreateAPIView):
+    # Classes are global (not session-wise): list every class, deduped by name.
     serializer_class = ClassMasterSerializer
     permission_classes = [IsSchoolAdmin]
-    queryset = ClassMaster.objects.all()
-
-    def get_queryset(self):
-        # Opt-out of the usual current-session-only filtering — used by
-        # Promote Student, where the source/target class pickers need to
-        # see every class ever defined, not just the active session's.
-        if self.request.query_params.get('all_sessions'):
-            return ClassMaster.objects.all().order_by('class_name')
-        return super().get_queryset()
+    queryset = ClassMaster.objects.all().order_by('display_order', 'class_name')
 
 
-class ClassMasterDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+class ClassMasterDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ClassMasterSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = ClassMaster.objects.all()
@@ -86,7 +78,8 @@ class SectionMasterToggleStatusView(APIView):
 
 
 # Class Section Master Views (with class relationship)
-class ClassSectionMasterListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+class ClassSectionMasterListCreateView(generics.ListCreateAPIView):
+    # Class-section mappings are global (not session-wise).
     serializer_class = ClassSectionMasterSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = ClassSectionMaster.objects.select_related('class_master', 'section_master')
@@ -99,7 +92,7 @@ class ClassSectionMasterListCreateView(SessionScopedMixin, generics.ListCreateAP
         return qs
 
 
-class ClassSectionMasterDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+class ClassSectionMasterDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ClassSectionMasterSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = ClassSectionMaster.objects.all()

@@ -1,27 +1,24 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { masterApi } from '../../services/api'
-import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
 import { Plus, Trash2, Power, X, Save, Layers } from 'lucide-react'
 import MultiSelect from '../../components/common/MultiSelect'
 
 export default function SectionMaster() {
-  const activeSession = useAuthStore(s => s.currentSession?.session_year) || ''
   const [showModal, setShowModal] = useState(false)
-  const [filters, setFilters] = useState({ class_id: '', session: activeSession })
+  const [filters, setFilters] = useState({ class_id: '' })
   const queryClient = useQueryClient()
 
   const [formData, setFormData] = useState({
     class_master: '',
     sections: [], // Multi-select
-    session: activeSession,
     status: true
   })
 
   const { data: classes = [] } = useQuery({
-    queryKey: ['classes', filters.session],
-    queryFn: () => masterApi.classes({ session: filters.session }).then(r => r.data.results || r.data)
+    queryKey: ['classes'],
+    queryFn: () => masterApi.classes().then(r => r.data.results || r.data)
   })
 
   const { data: availableSections = [] } = useQuery({
@@ -37,7 +34,7 @@ export default function SectionMaster() {
   const getAssignedSectionsForClass = (classId) => {
     if (!classId) return []
     return classSections
-      .filter(cs => cs.class_master === parseInt(classId) && cs.session === formData.session)
+      .filter(cs => cs.class_master === parseInt(classId))
       .map(cs => cs.section_name)
   }
 
@@ -52,7 +49,6 @@ export default function SectionMaster() {
       const promises = data.sections.map(sectionId => masterApi.createSection({
         class_master: data.class_master,
         section_master: sectionId,
-        session: data.session,
         status: data.status
       }))
       return Promise.allSettled(promises)
@@ -80,13 +76,13 @@ export default function SectionMaster() {
   })
 
   const openModal = () => {
-    setFormData({ class_master: '', sections: [], session: activeSession, status: true })
+    setFormData({ class_master: '', sections: [], status: true })
     setShowModal(true)
   }
 
   const closeModal = () => {
     setShowModal(false)
-    setFormData({ class_master: '', sections: [], session: activeSession, status: true })
+    setFormData({ class_master: '', sections: [], status: true })
   }
 
   const handleSubmit = (e) => {
@@ -109,11 +105,7 @@ export default function SectionMaster() {
       </div>
 
       <div className="card p-5">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="form-label">Session</label>
-            <input type="text" value={filters.session} onChange={(e) => setFilters({ ...filters, session: e.target.value })} className="form-input" />
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="form-label">Filter by Class</label>
             <select value={filters.class_id} onChange={(e) => setFilters({ ...filters, class_id: e.target.value })} className="form-select">
@@ -122,7 +114,7 @@ export default function SectionMaster() {
             </select>
           </div>
           <div className="flex items-end">
-            <button onClick={() => setFilters({ class_id: '', session: activeSession })} className="btn-secondary w-full">Clear</button>
+            <button onClick={() => setFilters({ class_id: '' })} className="btn-secondary w-full">Clear</button>
           </div>
         </div>
       </div>
@@ -130,17 +122,16 @@ export default function SectionMaster() {
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th className="w-14">S.No</th><th>Class</th><th>Section</th><th>Session</th><th>Status</th><th className="text-center">Actions</th></tr>
+            <tr><th className="w-14">S.No</th><th>Class</th><th>Section</th><th>Status</th><th className="text-center">Actions</th></tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="text-center py-8 text-gray-400">Loading...</td></tr>}
-            {!isLoading && classSections.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-gray-400">No assignments found</td></tr>}
+            {isLoading && <tr><td colSpan={5} className="text-center py-8 text-gray-400">Loading...</td></tr>}
+            {!isLoading && classSections.length === 0 && <tr><td colSpan={5} className="text-center py-8 text-gray-400">No assignments found</td></tr>}
             {classSections.map((section, idx) => (
               <tr key={section.id}>
                 <td className="text-gray-400">{idx + 1}</td>
                 <td className="font-medium text-gray-900">{section.class_name}</td>
                 <td><span className="text-base font-bold text-green-700">{section.section_name}</span></td>
-                <td>{section.session}</td>
                 <td>
                   <span className={section.status ? 'badge-green' : 'badge-gray'}>
                     <span className={`badge-dot ${section.status ? 'bg-green-500' : 'bg-gray-400'}`} />
@@ -198,11 +189,6 @@ export default function SectionMaster() {
                       </span>
                     )}
                   </p>
-                </div>
-
-                <div>
-                  <label className="form-label">Session *</label>
-                  <input type="text" value={formData.session} onChange={(e) => setFormData({ ...formData, session: e.target.value })} className="form-input" required />
                 </div>
 
                 <label className="flex items-center gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer select-none">

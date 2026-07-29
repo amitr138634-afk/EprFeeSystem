@@ -193,8 +193,13 @@ export default function PayFee() {
                     )}
 
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-gray-900 dark:text-white text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        {s.student_name}
+                      <p className="font-semibold text-gray-900 dark:text-white text-sm truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors flex items-center gap-1.5">
+                        <span className="truncate">{s.student_name}</span>
+                        {s.tc_issue === 'yes' && (
+                          <span className="shrink-0 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                            TC Issued
+                          </span>
+                        )}
                       </p>
                       <p className="text-[11px] text-gray-400 font-mono mt-0.5">{s.admission_no}</p>
 

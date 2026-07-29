@@ -8,6 +8,7 @@ from django.db import models
 class SectionMaster(models.Model):
     """Uses sec_master table from fee-backend - Generic sections (A, B, C, D etc)"""
     section = models.CharField(max_length=50, verbose_name='Section Name', unique=True)
+    display_order = models.IntegerField(default=0, help_text='Controls list/dropdown sort order (ascending) — not alphabetical.')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -15,7 +16,7 @@ class SectionMaster(models.Model):
     class Meta:
         db_table = 'sec_master'
         managed = False  # Table created by fee-backend
-        ordering = ['section']
+        ordering = ['display_order', 'section']
 
     def __str__(self):
         return self.section
@@ -24,18 +25,18 @@ class SectionMaster(models.Model):
 class ClassMaster(models.Model):
     """Uses class_master table from fee-backend (no migrations generated here)"""
     class_name = models.CharField(max_length=50, verbose_name='Class')
+    display_order = models.IntegerField(default=0, help_text='Controls list/dropdown sort order (ascending) — not alphabetical.')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
-    session = models.CharField(max_length=20)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'class_master'
         managed = False  # Table created by fee-backend
-        ordering = ['class_name']
+        ordering = ['display_order', 'class_name']
 
     def __str__(self):
-        return f'{self.class_name} ({self.session})'
+        return self.class_name
 
 
 class ClassSectionMaster(models.Model):
@@ -46,7 +47,6 @@ class ClassSectionMaster(models.Model):
     class_master = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='sections')
     section_master = models.ForeignKey(SectionMaster, on_delete=models.CASCADE, related_name='class_sections')
     status = models.BooleanField(default=True, help_text='1=Active, 0=Inactive')
-    session = models.CharField(max_length=20)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

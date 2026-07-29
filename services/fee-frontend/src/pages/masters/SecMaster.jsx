@@ -9,7 +9,7 @@ export default function SecMaster() {
   const [editingSection, setEditingSection] = useState(null)
   const queryClient = useQueryClient()
 
-  const [formData, setFormData] = useState({ section: '', status: true })
+  const [formData, setFormData] = useState({ section: '', display_order: 0, status: true })
 
   const { data: sections = [], isLoading } = useQuery({
     queryKey: ['section-master'],
@@ -51,10 +51,10 @@ export default function SecMaster() {
   const openModal = (section = null) => {
     if (section) {
       setEditingSection(section)
-      setFormData({ section: section.section, status: section.status })
+      setFormData({ section: section.section, display_order: section.display_order ?? 0, status: section.status })
     } else {
       setEditingSection(null)
-      setFormData({ section: '', status: true })
+      setFormData({ section: '', display_order: 0, status: true })
     }
     setShowModal(true)
   }
@@ -62,7 +62,7 @@ export default function SecMaster() {
   const closeModal = () => {
     setShowModal(false)
     setEditingSection(null)
-    setFormData({ section: '', status: true })
+    setFormData({ section: '', display_order: 0, status: true })
   }
 
   const handleSubmit = (e) => {
@@ -91,15 +91,16 @@ export default function SecMaster() {
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th className="w-14">S.No</th><th>Section Name</th><th>Status</th><th className="text-center">Actions</th></tr>
+            <tr><th className="w-14">S.No</th><th>Section Name</th><th className="text-center">Order</th><th>Status</th><th className="text-center">Actions</th></tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={4} className="text-center py-8 text-gray-400">Loading...</td></tr>}
-            {!isLoading && sections.length === 0 && <tr><td colSpan={4} className="text-center py-8 text-gray-400">No sections found. Click "Add Section" to create one.</td></tr>}
+            {isLoading && <tr><td colSpan={5} className="text-center py-8 text-gray-400">Loading...</td></tr>}
+            {!isLoading && sections.length === 0 && <tr><td colSpan={5} className="text-center py-8 text-gray-400">No sections found. Click "Add Section" to create one.</td></tr>}
             {sections.map((section, index) => (
               <tr key={section.id}>
                 <td className="text-gray-400">{index + 1}</td>
                 <td><span className="text-base font-bold text-gray-900">{section.section}</span></td>
+                <td className="text-center text-gray-600">{section.display_order ?? 0}</td>
                 <td>
                   <button onClick={() => toggleStatusMutation.mutate(section.id)} className={section.status ? 'badge-green' : 'badge-gray'}>
                     <span className={`badge-dot ${section.status ? 'bg-green-500' : 'bg-gray-400'}`} />
@@ -140,6 +141,17 @@ export default function SecMaster() {
                     autoFocus
                   />
                   <p className="text-xs text-gray-400 mt-1">Enter section name (single letter or word). Must be unique.</p>
+                </div>
+                <div>
+                  <label className="form-label">Order</label>
+                  <input
+                    type="number"
+                    value={formData.display_order}
+                    onChange={(e) => setFormData({ ...formData, display_order: e.target.value === '' ? 0 : parseInt(e.target.value, 10) })}
+                    className="form-input"
+                    placeholder="Sort order (e.g. 1, 2, 3...)"
+                    min="0"
+                  />
                 </div>
                 <label className="flex items-center gap-3 p-3.5 bg-gray-50 rounded-xl cursor-pointer select-none">
                   <input

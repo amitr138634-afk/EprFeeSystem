@@ -7,12 +7,14 @@ export default function Layout() {
   const { user } = useAuthStore()
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
       <TopNav />
-      <main className="flex-1 w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-6">
-        <Outlet />
+      <main className="flex-1 overflow-y-auto">
+        <div className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-6">
+          <Outlet />
+        </div>
       </main>
-      <footer className="bg-white border-t border-gray-200 px-6 py-3">
+      <footer className="shrink-0 bg-white border-t border-gray-200 px-6 py-3">
         <div className="max-w-screen-2xl mx-auto flex items-center justify-between gap-4">
           <p className="text-sm text-gray-600">
             © 2026 Shyam Enterprise. All rights reserved.

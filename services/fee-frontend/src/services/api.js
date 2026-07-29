@@ -1,7 +1,8 @@
 import axios from 'axios'
 import { notify, getApiErrorMessage } from '../lib/notify'
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001/api'
+const BASE_URL       = import.meta.env.VITE_API_URL       || 'http://localhost:8001/api'
+const ADMIN_BASE_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://localhost:8000/api'
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -54,6 +55,24 @@ api.interceptors.response.use(
 
 export default api
 
+/* Admin-backend (port 8000) — used for staff/salary data */
+const adminApi = axios.create({
+  baseURL: ADMIN_BASE_URL,
+  headers: { 'Content-Type': 'application/json' },
+})
+adminApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token')
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+export { adminApi }
+
+export const staffSalaryApi = {
+  list:   (params) => api.get('/fees/staff/salary/', { params }),
+  save:   (staffId, data) => api.post(`/fees/staff/salary/${staffId}/`, data),
+  depts:  () => api.get('/fees/staff/departments/'),
+}
+
 export const authApi = {
   login:         (data) => api.post('/auth/login/', data, { suppressErrorToast: true, skipAuth: true }),
   logout:        (refresh) => api.post('/auth/logout/', { refresh }),
@@ -102,6 +121,10 @@ export const feeApi = {
   headwiseReport:     (params) => api.get('/fees/reports/headwise/', { params }),
   defaulters:         (params) => api.get('/fees/defaulters/', { params }),
   periodDefaulters:   (params) => api.get('/fees/defaulters/period/', { params }),
+  dateWiseDefaulters: (params) => api.get('/fees/defaulters/datewise/', { params }),
+  /* Student Ledger */
+  studentLedgerList:   (params) => api.get('/fees/ledger/', { params }),
+  studentLedgerDetail: (studentId) => api.get(`/fees/ledger/${studentId}/`),
   billStudents:       (params) => api.get('/fees/bill/students/', { params }),
   feeDashboard:       (params) => api.get('/fees/dashboard/', { params }),
   activityLog:        (params) => api.get('/fees/activity-log/', { params }),
@@ -146,6 +169,14 @@ export const feeApi = {
   getRegistrationReceipt: (id) => api.get(`/fees/admission-queries/${id}/receipt/`),
   approveAdmission:   (id) => api.post(`/fees/admission-queries/${id}/approve/`),
   unapproveAdmission: (id, remarks) => api.post(`/fees/admission-queries/${id}/unapprove/`, { remarks }),
+  cancelledAdmissions: (params) => api.get('/fees/admission-queries/cancelled/', { params }),
+  /* Sibling Management */
+  siblingList:      (params) => api.get('/fees/siblings/', { params }),
+  createSiblingGroup: (stuIds) => api.post('/fees/siblings/', { stu_ids: stuIds }),
+  generateSiblings: (data) => api.post('/fees/siblings/generate/', data),
+  getSiblingGroup:  (groupId) => api.get(`/fees/siblings/${groupId}/`),
+  updateSiblingGroup: (groupId, data) => api.patch(`/fees/siblings/${groupId}/`, data),
+  deleteSiblingGroup: (groupId) => api.delete(`/fees/siblings/${groupId}/`),
   /* Masters - for convenience */
   classes:            (params) => api.get('/masters/classes/', { params }),
   /* Students */
@@ -154,6 +185,7 @@ export const feeApi = {
   searchStudentsByName: (params) => api.get('/fees/students/search-by-name/', { params }),
   classwiseStrength:  (params) => api.get('/fees/students/strength/', { params }),
   studentListReport:  (params) => api.get('/fees/students/list/', { params }),
+  tcIssuedReport:     (params) => api.get('/fees/students/tc-issued/', { params }),
   studentIdCardList:    (params) => api.get('/fees/students/id-card/', { params }),
   studentDynamicReport: (params) => api.get('/fees/students/dynamic-report/', { params }),
   studentDynamicUpdate: (id, data) => api.patch(`/fees/students/dynamic-report/${id}/`, data),
@@ -163,6 +195,10 @@ export const feeApi = {
   getSectionStudents:   (params) => api.get('/fees/students/change-section/', { params }),
   changeSection:        (data)   => api.post('/fees/students/change-section/', data),
   getStudentProfile:  (studentId) => api.get(`/fees/students/${studentId}/profile/`),
+  /* Razorpay online payment */
+  createRazorpayOrder: (data)   => api.post('/fees/online-payment/create-order/', data),
+  verifyRazorpayPayment: (data) => api.post('/fees/online-payment/verify/', data),
+  feePaidOnlineList:   (params) => api.get('/fees/online-payment/list/', { params }),
   payStudentFee:      (studentId, data) => api.post(`/fees/students/${studentId}/pay/`, data),
   getClasses:         () => api.get('/masters/classes/'),
   /* Complete Detail (full student edit) */
@@ -170,11 +206,28 @@ export const feeApi = {
   updateStudentDetail:(studentId, data, config) => api.patch(`/fees/students/${studentId}/detail/`, data, config),
   /* Per-head, per-month discounts */
   monthlyDiscounts:    (studentId) => api.get('/fees/discounts/monthly/', { params: { student_id: studentId } }),
-  saveMonthlyDiscounts:(studentId, discounts) => api.post('/fees/discounts/monthly/', { student_id: studentId, discounts }),
+  applyDiscount:       (studentId, payload) => api.post('/fees/discounts/monthly/', { student_id: studentId, ...payload }),
+  /* Discount Approvals */
+  discountApprovals:       (params) => api.get('/fees/discounts/approvals/', { params }),
+  discountApprovalAction:  (id, data) => api.post(`/fees/discounts/approvals/${id}/action/`, data),
+  /* Discount Report */
+  discountReport:          (params) => api.get('/fees/discounts/report/', { params }),
   /* Certificate Upload */
   getStudentCertificates:    (studentId) => api.get(`/fees/students/${studentId}/certificates/`),
   uploadStudentCertificate:  (studentId, formData) => api.post(`/fees/students/${studentId}/certificates/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   deleteStudentCertificate:  (studentId, certificateId) => api.delete(`/fees/students/${studentId}/certificates/`, { params: { certificate_id: certificateId } }),
+  /* Transfer Certificate (CBSE format) */
+  getTransferCertificate:   (studentId) => api.get(`/fees/students/${studentId}/transfer-certificate/`),
+  saveTransferCertificate:  (studentId, data) => api.post(`/fees/students/${studentId}/transfer-certificate/`, data),
+  listTransferCertificates: (params) => api.get('/fees/transfer-certificates/', { params }),
+  /* Character Certificate */
+  getCharacterCertificate:   (studentId) => api.get(`/fees/students/${studentId}/character-certificate/`),
+  saveCharacterCertificate:  (studentId, data) => api.post(`/fees/students/${studentId}/character-certificate/`, data),
+  listCharacterCertificates: (params) => api.get('/fees/character-certificates/', { params }),
+  /* Bonafide Certificate */
+  getBonafideCertificate:    (studentId) => api.get(`/fees/students/${studentId}/bonafide-certificate/`),
+  saveBonafideCertificate:   (studentId, data) => api.post(`/fees/students/${studentId}/bonafide-certificate/`, data),
+  listBonafideCertificates:  (params) => api.get('/fees/bonafide-certificates/', { params }),
   /* Fee Management — Summary & Transactions */
   feeSummary:         (params) => api.get('/fees/summary/', { params }),
   feeSummaryHeadNames:(params) => api.get('/fees/summary/head-names/', { params }),
@@ -291,6 +344,34 @@ export const transportApi = {
   /* Reports */
   usingTransportReport:   (params) => api.get('/transport/reports/using/', { params }),
   notUsingTransportReport:(params) => api.get('/transport/reports/not-using/', { params }),
+}
+
+export const inventoryApi = {
+  dashboard:          () => api.get('/inventory/dashboard/'),
+  /* Categories */
+  categories:         () => api.get('/inventory/categories/'),
+  createCategory:     (data) => api.post('/inventory/categories/', data),
+  updateCategory:     (id, data) => api.patch(`/inventory/categories/${id}/`, data),
+  deleteCategory:     (id) => api.delete(`/inventory/categories/${id}/`),
+  /* Authors */
+  authors:            () => api.get('/inventory/authors/'),
+  createAuthor:       (data) => api.post('/inventory/authors/', data),
+  updateAuthor:       (id, data) => api.patch(`/inventory/authors/${id}/`, data),
+  deleteAuthor:       (id) => api.delete(`/inventory/authors/${id}/`),
+  /* Publishers */
+  publishers:         () => api.get('/inventory/publishers/'),
+  createPublisher:    (data) => api.post('/inventory/publishers/', data),
+  updatePublisher:    (id, data) => api.patch(`/inventory/publishers/${id}/`, data),
+  deletePublisher:    (id) => api.delete(`/inventory/publishers/${id}/`),
+  /* Books */
+  books:              (params) => api.get('/inventory/books/', { params }),
+  getBook:            (id) => api.get(`/inventory/books/${id}/`),
+  createBook:         (formData) => api.post('/inventory/books/', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  updateBook:         (id, formData) => api.patch(`/inventory/books/${id}/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  deleteBook:         (id) => api.delete(`/inventory/books/${id}/`),
+  /* Stock transactions */
+  stockTransactions:  (params) => api.get('/inventory/stock-transactions/', { params }),
+  createStockTransaction: (data) => api.post('/inventory/stock-transactions/', data),
 }
 
 export const admissionApi = {

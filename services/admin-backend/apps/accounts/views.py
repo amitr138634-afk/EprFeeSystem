@@ -295,6 +295,64 @@ class TeacherLeaveView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
+class TeacherTimetableView(APIView):
+    """The logged-in teacher's own timetable for the active session, grouped by
+    day and ordered by period. Tenant context is set by TenantMiddleware."""
+    permission_classes = [IsTeacher]
+
+    DAY_LABELS = [
+        ('MON', 'Monday'), ('TUE', 'Tuesday'), ('WED', 'Wednesday'),
+        ('THU', 'Thursday'), ('FRI', 'Friday'), ('SAT', 'Saturday'),
+    ]
+
+    def get(self, request):
+        from apps.timetable.models import Timetable
+        from apps.staff.models import Staff
+        from .serializers import resolve_session
+
+        staff = Staff.objects.filter(id=request.user.staff_id).first()
+        session = resolve_session()
+        session_year = session.session_year if session else None
+
+        qs = (Timetable.objects
+              .select_related('period', 'class_ref', 'subject')
+              .prefetch_related('sections')
+              .filter(teacher_id=request.user.staff_id))
+        if session_year:
+            qs = qs.filter(session_year=session_year)
+        qs = qs.order_by('day', 'period__period_order')
+
+        by_day = {code: [] for code, _ in self.DAY_LABELS}
+        for tt in qs:
+            if tt.day not in by_day:
+                by_day[tt.day] = []
+            sections = ', '.join(s.section_name for s in tt.sections.all()) if tt.sections.exists() else 'All'
+            by_day[tt.day].append({
+                'id': tt.id,
+                'period': tt.period.name if tt.period_id else '',
+                'period_order': tt.period.period_order if tt.period_id else 0,
+                'start_time': tt.period.start_time.strftime('%H:%M') if tt.period_id else '',
+                'end_time': tt.period.end_time.strftime('%H:%M') if tt.period_id else '',
+                'is_break': tt.period.is_break if tt.period_id else False,
+                'class_name': tt.class_ref.class_name if tt.class_ref_id else '',
+                'sections': sections,
+                'subject': tt.subject.name if tt.subject_id else '',
+                'room': tt.room or '',
+            })
+
+        days = [{'code': code, 'label': label, 'periods': by_day.get(code, [])}
+                for code, label in self.DAY_LABELS]
+
+        return Response({
+            'teacher': {
+                'full_name': getattr(staff, 'full_name', request.user.full_name),
+                'employee_id': getattr(staff, 'employee_id', request.user.employee_id),
+            },
+            'session_year': session_year,
+            'days': days,
+        })
+
+
 class ChangePasswordView(APIView):
     def post(self, request):
         serializer = ChangePasswordSerializer(data=request.data)

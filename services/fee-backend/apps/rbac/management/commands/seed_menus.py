@@ -45,6 +45,7 @@ TREE = [
         {'code': 'frontdesk.halfday', 'label': 'Half Day', 'children': [
             {'code': 'frontdesk.halfday.add', 'label': 'Half Day', 'url_path': '/frontdesk/half-day/add'},
             {'code': 'frontdesk.halfday.list', 'label': 'Half Day List', 'url_path': '/frontdesk/half-day/list'},
+            {'code': 'frontdesk.halfday.requests', 'label': 'Half Day Requests', 'url_path': '/frontdesk/half-day/requests'},
         ]},
         {'code': 'frontdesk.visitors', 'label': 'Visitors & Feedbacks', 'children': [
             {'code': 'frontdesk.visitors.record', 'label': 'Record Visit', 'url_path': '/frontdesk/visitors'},
@@ -66,7 +67,6 @@ TREE = [
             {'code': 'students.admission.list', 'label': 'Admission List', 'url_path': '/students/admissions'},
             {'code': 'students.admission.dynamic_report', 'label': 'Dynamic Report', 'url_path': '/students/dynamic-report'},
             {'code': 'students.admission.change_no', 'label': 'Change Adm. No.', 'url_path': '/students/change-admission-no'},
-            {'code': 'students.admission.cbse_form', 'label': 'CBSE Reg. Form', 'url_path': '/students/cbse-form'},
         ]},
         {'code': 'students.utility', 'label': 'Student Utility', 'children': [
             {'code': 'students.utility.search', 'label': 'Search Student', 'url_path': '/students/search'},
@@ -85,8 +85,6 @@ TREE = [
             {'code': 'students.reports.list', 'label': 'Student List', 'url_path': '/students/reports/list'},
             {'code': 'students.reports.cancelled', 'label': 'Cancelled Admissions', 'url_path': '/students/reports/cancelled'},
             {'code': 'students.reports.tc', 'label': 'TC Issued', 'url_path': '/students/reports/tc'},
-            {'code': 'students.reports.age', 'label': 'Age Calculator', 'url_path': '/students/reports/age'},
-            {'code': 'students.reports.category', 'label': 'Category Report', 'url_path': '/students/reports/category'},
         ]},
     ]},
     {'code': 'feemgmt', 'label': 'Fee Management', 'children': [
@@ -97,7 +95,7 @@ TREE = [
             {'code': 'feemgmt.setup.heads',      'label': 'Fee Heads',           'url_path': '/fees/heads'},
             {'code': 'feemgmt.setup.structure',  'label': 'Fee Structure',       'url_path': '/fees/structure'},
             {'code': 'feemgmt.setup.discounts',  'label': 'Discount Setup',      'url_path': '/fees/setup/discounts'},
-            {'code': 'feemgmt.setup.additional', 'label': 'Additional Fees',     'url_path': '/fees/setup/additional'},
+            {'code': 'feemgmt.setup.additional', 'label': 'Additional Head',     'url_path': '/fees/setup/additional'},
             {'code': 'feemgmt.setup.deposit',    'label': 'Deposit Management',  'url_path': '/fees/setup/deposit'},
         ]},
         {'code': 'feemgmt.inventory', 'label': 'Book Inventory', 'children': [
@@ -113,6 +111,8 @@ TREE = [
             {'code': 'feemgmt.uniforms.master',   'label': 'Uniform Items',    'url_path': '/fees/uniforms'},
             {'code': 'feemgmt.uniforms.sell',     'label': 'Sell Uniforms',    'url_path': '/fees/uniforms/sell'},
             {'code': 'feemgmt.uniforms.tracking', 'label': 'Sales Tracking',   'url_path': '/fees/uniforms/tracking'},
+            {'code': 'feemgmt.uniforms.returns',  'label': 'Return Uniform',   'url_path': '/fees/uniforms/returns'},
+            {'code': 'feemgmt.uniforms.reports',  'label': 'Uniform Reports',  'url_path': '/fees/uniforms/reports'},
         ]},
         {'code': 'feemgmt.ledger', 'label': 'Ledger & History', 'children': [
             {'code': 'feemgmt.ledger.summary',     'label': 'Fee Summary',           'url_path': '/feemgmt/fee-summary'},
@@ -159,6 +159,8 @@ TREE = [
     {'code': 'administration', 'label': 'Administration', 'children': [
         {'code': 'administration.salary', 'label': 'Salary', 'children': [
             {'code': 'administration.salary.detail', 'label': 'Salary Detail', 'url_path': '/administration/salary-detail'},
+            {'code': 'administration.salary.generate', 'label': 'Generate Salary', 'url_path': '/administration/generate-salary'},
+            {'code': 'administration.salary.bankletter', 'label': 'Bank Letter', 'url_path': '/administration/bank-letter'},
         ]},
     ]},
     {'code': 'certificates', 'label': 'Certificates', 'children': [

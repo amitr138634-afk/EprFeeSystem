@@ -222,6 +222,27 @@ class Test(models.Model):
         return self.name
 
 
+class TestSchedule(models.Model):
+    """Which class-sections a Test applies to. Assigning a test to a class
+    (Test Schedule master) auto-expands to every active section of that
+    class for the session — see TestScheduleView. Strict: a Test with no
+    TestSchedule rows shows for NO class-section in Assign Subject & Test
+    until it's explicitly scheduled."""
+    test = models.ForeignKey(Test, on_delete=models.CASCADE, related_name='schedules')
+    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
+    section = models.ForeignKey(ClassSectionMaster, on_delete=models.CASCADE)
+    session = models.CharField(max_length=10)
+    created_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'test_schedules'
+        unique_together = ['test', 'section', 'session']
+
+    def __str__(self):
+        return f'{self.test} -> {self.section} ({self.session})'
+
+
 class CoScholasticSubject(models.Model):
     """Master of co-scholastic activities (Art, Music, Sports, Discipline...) that
     never appear in the timetable. Always graded as Direct Grade. Shown in the
@@ -322,10 +343,33 @@ class DateSheet(models.Model):
 
 
 class StudentNotice(models.Model):
+    """One row per (notice, targeted student) — posting a notice to a class
+    of 30 fans out into 30 rows, each carrying its own stu_id. This is
+    deliberately denormalized (heading/message/attachment repeated per row)
+    so the Student App's read path is a plain `filter(stu_id=...)` with no
+    class/section-name matching at all — that matching (Student.class_name
+    storing an id vs ClassMaster.class_name storing text, etc.) was the root
+    cause of a whole chain of attendance bugs elsewhere in this codebase;
+    notices are built to not repeat that. class_id/section_id are the only
+    class/section reference kept (real ids, resolved once at creation time
+    from whatever class/section the caller picked) — no denormalized
+    class_name/section_name text is stored; the Admin Panel/Teacher App
+    resolve display names live via class_display/section_display on the
+    serializer. sender stores the posting user's id (central User id for an
+    admin, Staff id for a teacher), not their name — same convention as
+    `marked_by` on StudentAttendance. sender_type says which id-space
+    `sender` is in — central User ids and tenant Staff ids are independent
+    sequences that can (and did, in testing) collide, so `sender` alone is
+    ambiguous; a teacher's sender id must be looked up against the Staff
+    table specifically, not User, or the wrong name shows."""
+    SENDER_TYPE_CHOICES = [('admin', 'Admin'), ('teacher', 'Teacher')]
+
     notice_date = models.DateField()
-    class_name = models.CharField(max_length=50)
-    section_name = models.CharField(max_length=50, blank=True)
-    sender = models.CharField(max_length=150, blank=True)
+    class_id = models.IntegerField(null=True, blank=True)
+    section_id = models.IntegerField(null=True, blank=True)
+    stu_id = models.IntegerField(null=True, blank=True, db_index=True)
+    sender = models.IntegerField(null=True, blank=True)
+    sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
     heading = models.CharField(max_length=255)
     message = models.TextField(blank=True)
     attachment = models.FileField(upload_to='student_notices/', null=True, blank=True)
@@ -338,13 +382,23 @@ class StudentNotice(models.Model):
         ordering = ['-notice_date', '-id']
 
     def __str__(self):
-        return f'{self.heading} ({self.class_name})'
+        return f'{self.heading} (class_id={self.class_id}) -> stu {self.stu_id}'
 
 
 class StaffNotice(models.Model):
+    """One row per (notice, targeted staff member) — same fan-out design as
+    StudentNotice (see apps/academics for the full rationale). Posting to a
+    department fans out into one row per active staff member in that
+    department (or every active staff member, for "All Departments"). No
+    department text is stored — department_display on the serializer
+    resolves the target staff's current department live. Creation is
+    admin-only (StaffNoticeListCreateView.get_permissions), so sender is
+    always a central User id — no sender_type ambiguity like StudentNotice
+    needs, since a teacher never posts one of these."""
     notice_date = models.DateField()
     heading = models.CharField(max_length=255)
-    department = models.CharField(max_length=100, blank=True)
+    staff_id = models.IntegerField(null=True, blank=True, db_index=True)
+    sender = models.IntegerField(null=True, blank=True)
     message = models.TextField(blank=True)
     attachment = models.FileField(upload_to='staff_notices/', null=True, blank=True)
     session = models.CharField(max_length=20, blank=True, default='')
@@ -356,18 +410,34 @@ class StaffNotice(models.Model):
         ordering = ['-notice_date', '-id']
 
     def __str__(self):
-        return f'{self.heading} ({self.department})'
+        return f'{self.heading} -> staff {self.staff_id}'
 
 
 # ── Homework ───────────────────────────────────────────────────────
 # One Homework row per (date, class, section, subject). Assigned students are
-# stored in HomeworkStudent (denormalized name/admission for display).
+# stored in HomeworkStudent (denormalized name/admission for display, real
+# stu_id for the Student App's read path).
 
 class Homework(models.Model):
+    """No class_name/section_name/subject text — class_id/section_id/
+    subject_id are the real ids, resolved server-side at creation time from
+    whatever class/section/subject the caller (Admin Panel or Teacher App)
+    sends in; display names are resolved live via class_display/
+    section_display/subject_display on the serializer, same convention as
+    StudentNotice/StaffNotice. subject_id references apps.timetable.Subject
+    (the same Subject used by HomeworkSubjectsView's roster, resolved from
+    the Timetable). sender/sender_type record who created it (central User
+    id + 'admin', or Staff id + 'teacher' — both Admin Panel and Teacher App
+    can create homework, unlike Staff Notice which is admin-only, so the
+    type discriminator is needed here too)."""
+    SENDER_TYPE_CHOICES = [('admin', 'Admin'), ('teacher', 'Teacher')]
+
     homework_date = models.DateField()
-    class_name = models.CharField(max_length=50)
-    section_name = models.CharField(max_length=50, blank=True)
-    subject = models.CharField(max_length=100)
+    class_id = models.IntegerField(null=True, blank=True)
+    section_id = models.IntegerField(null=True, blank=True)
+    subject_id = models.IntegerField(null=True, blank=True)
+    sender = models.IntegerField(null=True, blank=True)
+    sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
     description = models.TextField(blank=True)
     file = models.FileField(upload_to='homework/', null=True, blank=True)
     link = models.CharField(max_length=500, blank=True)
@@ -380,12 +450,12 @@ class Homework(models.Model):
         ordering = ['-homework_date', '-id']
 
     def __str__(self):
-        return f'{self.class_name}-{self.section_name} {self.subject} ({self.homework_date})'
+        return f'class_id={self.class_id} subject_id={self.subject_id} ({self.homework_date})'
 
 
 class HomeworkStudent(models.Model):
     homework = models.ForeignKey(Homework, on_delete=models.CASCADE, related_name='assigned_students')
-    student_id = models.IntegerField()
+    stu_id = models.IntegerField(db_index=True)
     student_name = models.CharField(max_length=200, blank=True)
     admission_no = models.CharField(max_length=30, blank=True)
 
@@ -442,3 +512,210 @@ class StudyMaterial(models.Model):
 
     def __str__(self):
         return f'{self.title} ({self.class_name}/{self.subject})'
+
+
+# ── Newsfeed ────────────────────────────────────────────────────────
+# Admin Panel: post to any number of class-sections at once. Teacher App:
+# post to their own class-section only (same _teacher_scope_or_error
+# restriction as Homework/Student Notice). No class/section text is stored
+# on the post — NewsfeedTarget records which ClassSectionMaster ids were
+# actually picked (display/edit only), and NewsfeedStudent fans out to the
+# real stu_id roster at creation time, same convention as
+# StudentNotice/HomeworkStudent — the Student App's read path is a plain
+# filter(stu_id=me), never a class/section match.
+
+class Newsfeed(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('published', 'Published')]
+    SENDER_TYPE_CHOICES = [('admin', 'Admin'), ('teacher', 'Teacher')]
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='published')
+    # sender stores the posting user's id (central User id for an admin,
+    # Staff id for a teacher) — same convention/ambiguity-guard as
+    # StudentNotice/Homework: sender_type says which id-space `sender` is
+    # in, since central User ids and tenant Staff ids can collide.
+    sender = models.IntegerField(null=True, blank=True)
+    sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'newsfeed_posts'
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return self.title
+
+
+class NewsfeedTarget(models.Model):
+    """Which class-section(s) a post was aimed at — for the Admin
+    Panel/Teacher App's own display and for re-deriving the roster on edit.
+    NOT used by the Student App's read path (see NewsfeedStudent). class_id
+    = ClassMaster id; section_id = ClassSectionMaster id, or null for
+    "whole class" (every section)."""
+    newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='targets')
+    class_id = models.IntegerField()
+    section_id = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'newsfeed_targets'
+        ordering = ['id']
+
+
+class NewsfeedStudent(models.Model):
+    """One row per (post, targeted student) — the Student App's entire read
+    path is `filter(stu_id=me)`, exactly like StudentNotice/HomeworkStudent."""
+    newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='students')
+    stu_id = models.IntegerField(db_index=True)
+
+    class Meta:
+        db_table = 'newsfeed_students'
+        unique_together = ['newsfeed', 'stu_id']
+        ordering = ['id']
+
+
+class NewsfeedAttachment(models.Model):
+    """Multiple files per post (images/videos/documents) — file_type is
+    inferred server-side from the upload's content-type/extension at
+    creation time (see NewsfeedListCreateView.create), not client-supplied,
+    so the Student/Teacher App can't be tricked into rendering a document as
+    an inline image player or vice versa."""
+    FILE_TYPE_CHOICES = [('image', 'Image'), ('video', 'Video'), ('document', 'Document')]
+
+    newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='attachments')
+    file = models.FileField(upload_to='newsfeed/')
+    file_type = models.CharField(max_length=10, choices=FILE_TYPE_CHOICES)
+    original_name = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'newsfeed_attachments'
+        ordering = ['id']
+
+    def __str__(self):
+        return self.original_name or self.file.name
+
+
+class NewsfeedLike(models.Model):
+    """A student liking a post — always a student (Teacher/Admin don't
+    "like", they see the count/list of who did, per the requested Admin
+    Panel feature). One like per (post, student)."""
+    newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='likes')
+    stu_id = models.IntegerField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'newsfeed_likes'
+        unique_together = ['newsfeed', 'stu_id']
+
+
+class NewsfeedComment(models.Model):
+    """commenter_id is a bare id whose id-space depends on commenter_type —
+    same ambiguity-guard convention as Newsfeed.sender/sender_type (stu_id
+    for a student, Staff id for a teacher, central User id for an admin).
+    `parent` supports a teacher/admin replying to a student's comment;
+    `is_pinned` lets a teacher/admin pin a comment to the top (toggled via
+    NewsfeedCommentPinView) — students can't pin."""
+    COMMENTER_TYPE_CHOICES = [('student', 'Student'), ('teacher', 'Teacher'), ('admin', 'Admin')]
+
+    newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='comments')
+    commenter_type = models.CharField(max_length=10, choices=COMMENTER_TYPE_CHOICES)
+    commenter_id = models.IntegerField()
+    comment = models.TextField()
+    parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='replies')
+    is_pinned = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'newsfeed_comments'
+        ordering = ['-is_pinned', 'created_at']
+
+    def __str__(self):
+        return f'{self.commenter_type}:{self.commenter_id} on newsfeed {self.newsfeed_id}'
+
+
+# ── Event Calendar ──────────────────────────────────────────────────
+# Admin Panel only creates/edits/deletes events (no Teacher App create UI —
+# unlike Homework/Notices/Newsfeed, this wasn't asked for). Both Teacher App
+# and Student App get a READ-ONLY calendar. An event can be aimed at
+# students, teachers, or both (show_to_students/show_to_teachers). Student
+# audience is narrowed via class/section targets (fan out to active
+# students, same as Newsfeed) — if none are picked, it broadcasts to every
+# active student. Teacher audience has no narrowing at all: it's always
+# every active staff member (an earlier version supported individually
+# hand-picking students/staff too; removed per explicit user request —
+# "individual student ya individual teacher wala hatdo admin panel se").
+# Same "blank/no-narrowing = everyone" convention as StaffNotice's
+# blank-department broadcast either way.
+
+class Event(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('published', 'Published')]
+    SENDER_TYPE_CHOICES = [('admin', 'Admin'), ('teacher', 'Teacher')]
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    start_date = models.DateField(db_index=True)
+    end_date = models.DateField(db_index=True)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    color = models.CharField(max_length=20, default='#3b82f6')  # hex, for the calendar pill
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='published')
+    show_to_students = models.BooleanField(default=True)
+    show_to_teachers = models.BooleanField(default=False)
+    # sender/sender_type: admin-only today (see note above), kept as a pair
+    # anyway for consistency with every other id-only sender field in this
+    # app and in case a Teacher App create UI is ever added later.
+    sender = models.IntegerField(null=True, blank=True)
+    sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
+    session = models.CharField(max_length=20, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'events'
+        ordering = ['start_date', 'start_time', '-id']
+
+    def __str__(self):
+        return f'{self.title} ({self.start_date} - {self.end_date})'
+
+
+class EventTarget(models.Model):
+    """Which class-section(s) were picked for the student audience — display/
+    edit only (re-deriving the roster on edit), same role as NewsfeedTarget.
+    Not used by either app's read path."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='targets')
+    class_id = models.IntegerField()
+    section_id = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'event_targets'
+        ordering = ['id']
+
+
+class EventStudent(models.Model):
+    """One row per (event, visible-to student) — class/section fan-out, or
+    every active student if the audience was left unnarrowed. Student App's
+    read path is a plain filter(stu_id=me), same convention as every other
+    stu_id fan-out table in this app."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='students')
+    stu_id = models.IntegerField(db_index=True)
+
+    class Meta:
+        db_table = 'event_students'
+        unique_together = ['event', 'stu_id']
+        ordering = ['id']
+
+
+class EventStaff(models.Model):
+    """One row per (event, visible-to staff member) — always every active
+    staff member (no individual picker, no class/section concept for
+    staff). Teacher App's read path is a plain filter(staff_id=me)."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='staff_members')
+    staff_id = models.IntegerField(db_index=True)
+
+    class Meta:
+        db_table = 'event_staff'
+        unique_together = ['event', 'staff_id']
+        ordering = ['id']

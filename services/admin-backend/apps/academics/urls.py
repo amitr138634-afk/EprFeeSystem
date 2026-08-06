@@ -24,6 +24,7 @@ urlpatterns = [
     path('grades/<int:pk>/', views.GradeDetailView.as_view(), name='grade-detail'),
     path('tests/', views.TestListCreateView.as_view(), name='test-list'),
     path('tests/<int:pk>/', views.TestDetailView.as_view(), name='test-detail'),
+    path('test-schedule/', views.TestScheduleView.as_view(), name='test-schedule'),
     path('co-scholastic-subjects/', views.CoScholasticSubjectListCreateView.as_view(), name='co-scholastic-list'),
     path('co-scholastic-subjects/<int:pk>/', views.CoScholasticSubjectDetailView.as_view(), name='co-scholastic-detail'),
     path('co-scholastic-assignments/', views.CoScholasticAssignmentView.as_view(), name='co-scholastic-assignments'),
@@ -36,8 +37,11 @@ urlpatterns = [
     # Date Sheet & Academic Notices
     path('date-sheets/', views.DateSheetListCreateView.as_view(), name='date-sheet-list'),
     path('date-sheets/<int:pk>/', views.DateSheetDetailView.as_view(), name='date-sheet-detail'),
+    path('my-datesheet/', views.StudentDateSheetView.as_view(), name='my-datesheet'),
     path('student-notices/', views.StudentNoticeListCreateView.as_view(), name='student-notice-list'),
+    path('student-notices/bulk-delete/', views.StudentNoticeBulkDeleteView.as_view(), name='student-notice-bulk-delete'),
     path('student-notices/<int:pk>/', views.StudentNoticeDetailView.as_view(), name='student-notice-detail'),
+    path('my-notices/', views.StudentNoticeViewOnlyView.as_view(), name='my-notices'),
     path('staff-notices/', views.StaffNoticeListCreateView.as_view(), name='staff-notice-list'),
     path('staff-notices/<int:pk>/', views.StaffNoticeDetailView.as_view(), name='staff-notice-detail'),
     # Homework
@@ -46,12 +50,29 @@ urlpatterns = [
     path('homework/create/', views.HomeworkCreateView.as_view(), name='homework-create'),
     path('homework/', views.HomeworkListView.as_view(), name='homework-list'),
     path('homework/<int:pk>/', views.HomeworkDetailView.as_view(), name='homework-detail'),
+    path('my-homework/', views.MyHomeworkView.as_view(), name='my-homework'),
     # Study Material — Chapters & Materials
     path('chapters/', views.ChapterListCreateView.as_view(), name='chapter-list'),
     path('chapters/<int:pk>/', views.ChapterDetailView.as_view(), name='chapter-detail'),
     path('study-materials/', views.StudyMaterialListCreateView.as_view(), name='study-material-list'),
     path('study-materials/<int:pk>/', views.StudyMaterialDetailView.as_view(), name='study-material-detail'),
-    # NOTE: ClassResultView and ReportCardView temporarily disabled - use _subjects_for
-    # path('results/', views.ClassResultView.as_view(), name='class-results'),
-    # path('report-card/', views.ReportCardView.as_view(), name='report-card'),
+    # Report Card
+    path('report-card/', views.ReportCardView.as_view(), name='report-card'),
+    # Newsfeed
+    path('newsfeed/class-sections/', views.NewsfeedClassSectionsView.as_view(), name='newsfeed-class-sections'),
+    path('newsfeed/', views.NewsfeedListCreateView.as_view(), name='newsfeed-list'),
+    path('newsfeed/<int:pk>/', views.NewsfeedDetailView.as_view(), name='newsfeed-detail'),
+    path('newsfeed/<int:pk>/likes/', views.NewsfeedLikesView.as_view(), name='newsfeed-likes'),
+    path('newsfeed/<int:pk>/like/', views.NewsfeedLikeToggleView.as_view(), name='newsfeed-like-toggle'),
+    path('newsfeed/<int:pk>/comments/', views.NewsfeedCommentListCreateView.as_view(), name='newsfeed-comments'),
+    path('newsfeed/comments/<int:pk>/pin/', views.NewsfeedCommentPinView.as_view(), name='newsfeed-comment-pin'),
+    path('newsfeed/comments/<int:pk>/', views.NewsfeedCommentDeleteView.as_view(), name='newsfeed-comment-delete'),
+    path('my-newsfeed/', views.MyNewsfeedView.as_view(), name='my-newsfeed'),
+    # Event Calendar — reuses NewsfeedClassSectionsView for the class/section
+    # picker (generic, not newsfeed-specific — see that view's docstring).
+    path('events/class-sections/', views.NewsfeedClassSectionsView.as_view(), name='event-class-sections'),
+    path('events/', views.EventListCreateView.as_view(), name='event-list'),
+    path('events/<int:pk>/', views.EventDetailView.as_view(), name='event-detail'),
+    path('my-events/', views.MyEventsView.as_view(), name='my-events'),
+    path('my-teacher-events/', views.MyTeacherEventsView.as_view(), name='my-teacher-events'),
 ]

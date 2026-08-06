@@ -3,6 +3,8 @@ from .models import (
     FeeHead, FeeAmount, FeeStructure, DiscountHead, StudentFeeDiscount,
     FeeReceipt, FeeReceiptItem, AdditionalFee, DepositFee,
     BookSet, Book, BookSale, UniformItem, UniformSale, UniformSaleItem,
+    UniformReturn, UniformReturnItem,
+    StudentAdditionalHead, AdmitCard,
     AdmissionQuery, FeePaid, StudentFeeDetail, StudentFeeHeadMonthDiscount,
     DiscountCategory,
 )
@@ -101,6 +103,24 @@ class AdditionalFeeSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class StudentAdditionalHeadSerializer(serializers.ModelSerializer):
+    head_name = serializers.CharField(source='additional_head.name', read_only=True)
+    month_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentAdditionalHead
+        fields = '__all__'
+
+    def get_month_label(self, obj):
+        return dict(StudentAdditionalHead.MONTH_CHOICES).get(obj.month, obj.month)
+
+
+class AdmitCardSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AdmitCard
+        fields = '__all__'
+
+
 class DepositFeeSerializer(serializers.ModelSerializer):
     class Meta:
         model = DepositFee
@@ -135,18 +155,53 @@ class UniformItemSerializer(serializers.ModelSerializer):
 
 class UniformSaleItemSerializer(serializers.ModelSerializer):
     item_name = serializers.CharField(source='uniform_item.name', read_only=True)
+    item_size = serializers.CharField(source='uniform_item.size', read_only=True)
+    returnable_qty = serializers.SerializerMethodField()
 
     class Meta:
         model = UniformSaleItem
         fields = '__all__'
 
+    def get_returnable_qty(self, obj):
+        return obj.quantity - obj.returned_qty
+
+
+class UniformReturnItemSerializer(serializers.ModelSerializer):
+    item_name = serializers.CharField(source='sale_item.uniform_item.name', read_only=True)
+    item_size = serializers.CharField(source='sale_item.uniform_item.size', read_only=True)
+
+    class Meta:
+        model = UniformReturnItem
+        fields = '__all__'
+
+
+class UniformReturnSerializer(serializers.ModelSerializer):
+    items = UniformReturnItemSerializer(many=True, read_only=True)
+    receipt_no_original = serializers.CharField(source='sale.receipt_no', read_only=True)
+    student_name = serializers.CharField(source='sale.student_name', read_only=True)
+
+    class Meta:
+        model = UniformReturn
+        fields = '__all__'
+
 
 class UniformSaleSerializer(serializers.ModelSerializer):
     items = UniformSaleItemSerializer(many=True, read_only=True)
+    returns = UniformReturnSerializer(many=True, read_only=True)
 
     class Meta:
         model = UniformSale
         fields = '__all__'
+
+
+class UniformSaleListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UniformSale
+        fields = [
+            'id', 'receipt_no', 'student_name', 'admission_no', 'class_name', 'section',
+            'sale_date', 'total_amount', 'paid_amount', 'due_amount', 'payment_mode',
+            'status', 'created_at',
+        ]
 
 
 class AdmissionQuerySerializer(serializers.ModelSerializer):

@@ -53,9 +53,12 @@ export default function AbsentLog() {
   const { data: absentData, isLoading } = useQuery({
     queryKey: ['absent-log', filters],
     queryFn: async () => {
-      const response = await attendanceApi.studentList({
-        ...filters,
-        status: 'absent',
+      const response = await attendanceApi.absentLog({
+        start_date: filters.startDate || undefined,
+        end_date: filters.endDate || undefined,
+        class_id: filters.classId || undefined,
+        section: filters.section || undefined,
+        search: filters.search || undefined,
       });
       return response.data;
     },
@@ -63,26 +66,16 @@ export default function AbsentLog() {
 
   const absentList = Array.isArray(absentData) ? absentData : (absentData?.results || []);
 
-  // Filter by search
-  const filteredList = absentList.filter(att => {
-    if (!filters.search) return true;
-    const search = filters.search.toLowerCase();
-    return (
-      att.student_name?.toLowerCase().includes(search) ||
-      att.admission_no?.toLowerCase().includes(search)
-    );
-  });
-
   const handlePrint = () => window.print();
 
   const handleExport = () => {
     const csvContent = [
       ['Date', 'Admission No', 'Student Name', 'Class', 'Father Name', 'Contact', 'Remarks'].join(','),
-      ...filteredList.map(att => [
+      ...absentList.map(att => [
         att.date,
         att.admission_no || '',
         att.student_name || '',
-        `${att.class_name || ''} - ${att.section || ''}`,
+        `${att.class_display || ''} - ${att.section_display || ''}`,
         att.father_name || '',
         att.father_mobile || '',
         att.remarks || ''
@@ -209,7 +202,7 @@ export default function AbsentLog() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-red-600 font-medium">Total Absent Records</p>
-            <p className="text-3xl font-bold text-red-700 mt-1">{filteredList.length}</p>
+            <p className="text-3xl font-bold text-red-700 mt-1">{absentList.length}</p>
           </div>
           <XCircle className="w-12 h-12 text-red-300" />
         </div>
@@ -219,7 +212,7 @@ export default function AbsentLog() {
       <div className="bg-white rounded-lg shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading absent log...</div>
-        ) : filteredList.length === 0 ? (
+        ) : absentList.length === 0 ? (
           <div className="p-8 text-center text-gray-500">
             <XCircle className="w-12 h-12 mx-auto text-gray-300 mb-3" />
             <p>No absent records found</p>
@@ -239,7 +232,7 @@ export default function AbsentLog() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {filteredList.map((att, index) => (
+                {absentList.map((att, index) => (
                   <tr key={index} className="hover:bg-gray-50">
                     <td className="px-4 py-3 text-sm text-gray-900">
                       {new Date(att.date).toLocaleDateString()}
@@ -247,7 +240,7 @@ export default function AbsentLog() {
                     <td className="px-4 py-3 text-sm text-gray-900">{att.admission_no || '-'}</td>
                     <td className="px-4 py-3 text-sm font-medium text-gray-900">{att.student_name || '-'}</td>
                     <td className="px-4 py-3 text-sm text-gray-600">
-                      {att.class_name && att.section ? `${att.class_name} - ${att.section}` : '-'}
+                      {att.class_display && att.section_display ? `${att.class_display} - ${att.section_display}` : '-'}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">{att.father_name || '-'}</td>
                     <td className="px-4 py-3 text-sm text-gray-600">{att.father_mobile || '-'}</td>

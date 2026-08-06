@@ -2,17 +2,18 @@ import React, { useState } from 'react'
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native'
 
 import HomeScreen from './HomeScreen'
+import ToolsScreen from './ToolsScreen'
 import UpdateDetailScreen from './UpdateDetailScreen'
-import ApplyLeaveScreen from './ApplyLeaveScreen'
-import ViewTimetableScreen from './ViewTimetableScreen'
 
-// Lightweight, dependency-free bottom tab navigation.
-// New tabs/menus are added here — one entry per tab.
+// Lightweight, dependency-free bottom tab navigation (3 tabs, matching the
+// Home / Tools / Profile shell). Individual features (Timetable, Marks,
+// Homework, Student Notice, Apply Leave) live inside the Tools tab's own
+// icon grid (ToolsScreen.js), not as top-level tabs — Profile doubles as
+// Update Detail since that IS the teacher's profile screen.
 const TABS = [
-  { key: 'home',      label: 'Home',          icon: '🏠', component: HomeScreen },
-  { key: 'timetable', label: 'Timetable',     icon: '📅', component: ViewTimetableScreen },
-  { key: 'detail',    label: 'Update Detail', icon: '📝', component: UpdateDetailScreen },
-  { key: 'leave',     label: 'Apply Leave',   icon: '🗓️', component: ApplyLeaveScreen },
+  { key: 'home',    label: 'Home',    icon: '🏠', component: HomeScreen },
+  { key: 'tools',   label: 'Tools',   icon: '🧰', component: ToolsScreen },
+  { key: 'profile', label: 'Profile', icon: '👤', component: UpdateDetailScreen },
 ]
 
 export default function MainScreen() {
@@ -58,7 +59,7 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 24 : 10,
   },
   tabBtn: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tabIcon: { fontSize: 20, opacity: 0.5 },
+  tabIcon: { fontSize: 22, opacity: 0.5 },
   tabIconActive: { opacity: 1 },
   tabLabel: { fontSize: 11, color: '#9ca3af', marginTop: 2, fontWeight: '600' },
   tabLabelActive: { color: '#2563eb' },

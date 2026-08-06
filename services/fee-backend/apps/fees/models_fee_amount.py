@@ -18,7 +18,11 @@ class FeeAmount(models.Model):
     class_id = models.IntegerField()
     class_name = models.CharField(max_length=100)
     type = models.CharField(max_length=10, choices=TYPE_CHOICES)
-    session = models.CharField(max_length=20)
+    # blank=True: not user-entered — SessionScopedMixin.perform_create injects
+    # the active session server-side (see FeeAmountListCreateView), matching
+    # FeeHead.session. Must not be required or serializer validation fails
+    # before that injection ever runs.
+    session = models.CharField(max_length=20, blank=True)
     head_name = models.CharField(max_length=100)  # From FeeHead.head1 to head20
     frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES)
     

@@ -76,7 +76,7 @@ class StaffListCreateView(generics.ListCreateAPIView):
         return StaffListSerializer
 
     def get_queryset(self):
-        qs = Staff.objects.select_related('department', 'designation')
+        qs = Staff.objects.select_related('department', 'designation').prefetch_related('subjects')
         params = self.request.query_params
         if params.get('department_id'):
             qs = qs.filter(department_id=params['department_id'])
@@ -97,7 +97,7 @@ class StaffListCreateView(generics.ListCreateAPIView):
 class StaffDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = StaffSerializer
     permission_classes = [IsSchoolStaff]
-    queryset = Staff.objects.all()
+    queryset = Staff.objects.prefetch_related('subjects')
 
 
 class ShiftListCreateView(generics.ListCreateAPIView):

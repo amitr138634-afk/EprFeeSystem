@@ -188,6 +188,14 @@ export default function CompleteDetailPage() {
           </div>
 
           <div>
+            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Portal Login</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div><label className="form-label">Username</label><input className="form-input" value={form.username || ''} onChange={e => set('username', e.target.value)} placeholder="Not generated yet" /></div>
+              <div><label className="form-label">Password</label><input className="form-input" value={form.password || ''} onChange={e => set('password', e.target.value)} placeholder="Not generated yet" /></div>
+            </div>
+          </div>
+
+          <div>
             <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Family Contact</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><label className="form-label">Father Name</label><input className="form-input" value={form.father_name} onChange={e => set('father_name', e.target.value)} /></div>

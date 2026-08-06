@@ -10,11 +10,120 @@ from .serializers import (
     CreateUserSerializer, ChangePasswordSerializer
 )
 from utils.permissions import IsSuperAdmin, IsSchoolAdmin
+from utils.student_auth import IsStudent
 
 
 class LoginView(TokenObtainPairView):
     permission_classes = [AllowAny]
     serializer_class = CustomTokenObtainPairSerializer
+
+
+# ---------- Student App auth (Student username/password, no central User) ----------
+
+class StudentLoginView(APIView):
+    """Student App login: School Code + Student username/password (generated
+    from the student's profile in the Fee Panel — "Generate Username/
+    Password"). Issues a student JWT scoped to the school's active session."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        from apps.schools.models import School
+        from apps.masters.models import Student
+        from utils.tenant import register_school_database, set_current_tenant, clear_current_tenant
+        from .serializers import resolve_session
+        from apps.fees.views import resolve_student_class_section
+
+        school_code = (request.data.get('school_code') or '').strip()
+        username = (request.data.get('username') or '').strip()
+        password = request.data.get('password') or ''
+
+        if not (school_code and username and password):
+            return Response({'detail': 'school_code, username and password are required.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        # 'central' — fee-backend's CENTRAL_APPS (accounts/schools/...) always
+        # route there (utils/db_router.py); 'default' is the tenant DB here,
+        # unlike admin-backend where 'default' IS the central DB.
+        school = School.objects.using('central').filter(code=school_code, status='active').first()
+        if school is None:
+            return Response({'detail': 'Invalid school code.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        alias = register_school_database(school.id)
+        # This view runs before any JWT exists, so TenantMiddleware never sets
+        # the thread-local tenant for it — without this, resolve_student_class_
+        # section's ClassMaster/SectionMaster lookups (no FK to select_related
+        # through — they resolve by matching stored id/text) would fall through
+        # TenantDatabaseRouter to the 'default' central DB instead, which
+        # doesn't have this tenant's tables. See TeacherLoginView for the same
+        # class of bug, hit and fixed earlier.
+        set_current_tenant(alias)
+        try:
+            student = Student.objects.using(alias).filter(username=username, status='active').first()
+            if student is None or not student.password or student.password != password:
+                return Response({'detail': 'Invalid username or password.'},
+                                status=status.HTTP_401_UNAUTHORIZED)
+
+            session = resolve_session(using=alias)
+            class_name, section_name = resolve_student_class_section(student)
+        finally:
+            clear_current_tenant()
+
+        refresh = RefreshToken()
+        refresh['principal'] = 'student'
+        refresh['student_id'] = student.id
+        refresh['school_id'] = school.id
+        refresh['school_name'] = school.name
+        refresh['full_name'] = student.student_name
+        refresh['username'] = student.username
+        refresh['admission_no'] = student.admission_no
+        if session is not None:
+            refresh['session_id'] = session.id
+            refresh['current_session'] = session.session_year
+
+        return Response({
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
+            'student': {
+                'id': student.id, 'full_name': student.student_name,
+                'username': student.username, 'admission_no': student.admission_no,
+                'roll_no': student.roll_no,
+                'class_name': class_name, 'section_name': section_name,
+            },
+            'school': {'id': school.id, 'code': school.code, 'name': school.name},
+            'current_session': ({'id': session.id, 'session_year': session.session_year}
+                                if session else None),
+        })
+
+
+class StudentProfileView(APIView):
+    """Student's own profile + current active session. Tenant context is set
+    by TenantMiddleware from the token."""
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        from apps.masters.models import Student
+        from .serializers import resolve_session
+        from apps.fees.views import resolve_student_class_section
+        student = Student.objects.filter(id=request.user.student_id).first()
+        if student is None:
+            return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
+        class_name, section_name = resolve_student_class_section(student)
+        session = resolve_session()
+        request_scheme = request.build_absolute_uri('/')[:-1]
+        return Response({
+            'student': {
+                'id': student.id, 'full_name': student.student_name,
+                'username': student.username, 'admission_no': student.admission_no,
+                'roll_no': student.roll_no, 'class_name': class_name, 'section_name': section_name,
+                'father_name': student.father_name, 'mother_name': student.mother_name,
+                'father_mobile': student.father_mobile, 'mother_mobile': student.mother_mobile,
+                'date_of_birth': student.date_of_birth.isoformat() if student.date_of_birth else None,
+                'photo': (request_scheme + student.photo.url) if student.photo else None,
+            },
+            'school': {'id': request.user.school_id, 'name': getattr(request.user, 'school_name', '')},
+            'current_session': ({'id': session.id, 'session_year': session.session_year}
+                                if session else None),
+        })
 
 
 class LogoutView(APIView):

@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 
 // Existing fee pages
 import FeeHeads from './pages/fees/FeeHeads'
+import AdditionalHeadMaster from './pages/fees/AdditionalHeadMaster'
 import DefineFeeAmount from './pages/fees/DefineFeeAmount'
 import ConfigureDiscountHeads from './pages/fees/ConfigureDiscountHeads'
 import FeeBillGeneration from './pages/fees/FeeBillGeneration'
@@ -19,6 +20,12 @@ import HeadwiseCollectionReport from './pages/fees/HeadwiseCollectionReport'
 import FeeDefaulters from './pages/fees/FeeDefaulters'
 import BookSets from './pages/fees/BookSets'
 import Uniforms from './pages/fees/Uniforms'
+import SellUniform from './pages/fees/SellUniform'
+import UniformInvoicePrint from './pages/fees/UniformInvoicePrint'
+import UniformSaleHistory from './pages/fees/UniformSaleHistory'
+import UniformReturn from './pages/fees/UniformReturn'
+import UniformReturnPrint from './pages/fees/UniformReturnPrint'
+import UniformReports from './pages/fees/UniformReports'
 import TransportStudents from './pages/transport/TransportStudents'
 import NotUsingTransport from './pages/transport/NotUsingTransport'
 import BuswiseList from './pages/transport/BuswiseList'
@@ -38,6 +45,8 @@ import IDCard from './pages/students/IDCard'
 import IDCardPrint from './pages/students/IDCardPrint'
 import ClasswiseStrength from './pages/students/ClasswiseStrength'
 import TcIssuedReport from './pages/students/TcIssuedReport'
+import AdmitCard from './pages/students/AdmitCard'
+import AdmitCardPrint from './pages/students/AdmitCardPrint'
 import CancelledAdmissions from './pages/students/CancelledAdmissions'
 import CreateSibling from './pages/students/CreateSibling'
 import StudentListReport from './pages/students/StudentListReport'
@@ -51,10 +60,14 @@ import AddLetter from './pages/frontdesk/AddLetter'
 import AddHalfDay from './pages/frontdesk/AddHalfDay'
 import HalfDayList from './pages/frontdesk/HalfDayList'
 import HalfDaySlip from './pages/frontdesk/HalfDaySlip'
+import HalfDayRequestList from './pages/frontdesk/HalfDayRequestList'
 import AddShortLeave from './pages/frontdesk/AddShortLeave'
 import ShortLeaveList from './pages/frontdesk/ShortLeaveList'
 import ChangeSection from './pages/students/ChangeSection'
 import SalaryDetail from './pages/administration/SalaryDetail'
+import GenerateSalary from './pages/administration/GenerateSalary'
+import BankLetter from './pages/administration/BankLetter'
+import BankLetterPrint from './pages/administration/BankLetterPrint'
 import ClassMaster from './pages/masters/ClassMaster'
 import SectionMaster from './pages/masters/SectionMaster'
 import SecMaster from './pages/masters/SecMaster'
@@ -79,6 +92,7 @@ import BonafideCertificateForm from './pages/certificates/BonafideCertificateFor
 import PayFeeNew from './pages/feemgmt/PayFee'
 import StudentProfile from './pages/feemgmt/StudentProfile'
 import PayFeePage from './pages/feemgmt/PayFeePage'
+import ReceiptView from './pages/feemgmt/ReceiptView'
 import CompleteDetailPage from './pages/feemgmt/CompleteDetailPage'
 import ApplyTransportPage from './pages/feemgmt/ApplyTransportPage'
 import ApplyDiscountPage from './pages/feemgmt/ApplyDiscountPage'
@@ -138,7 +152,7 @@ export default function App() {
         <Route path="fees/structure"          element={<DefineFeeAmount />} />
         <Route path="fees/setup/teacher-extra"element={<CS title="Teacher Extra Heads" />} />
         <Route path="fees/setup/discounts"    element={<ConfigureDiscountHeads />} />
-        <Route path="fees/setup/additional"   element={<CS title="Additional Fee Master" />} />
+        <Route path="fees/setup/additional"   element={<AdditionalHeadMaster />} />
         <Route path="fees/setup/deposit"      element={<CS title="Deposit Fee Management" />} />
 
         {/* ── Fee Collection ─────────────────────────────────────── */}
@@ -156,6 +170,7 @@ export default function App() {
         <Route path="feemgmt/student-profile/:studentId/apply-transport"  element={<ApplyTransportPage />} />
         <Route path="feemgmt/student-profile/:studentId/apply-discount"   element={<ApplyDiscountPage />} />
         <Route path="feemgmt/student-profile/:studentId/certificates"    element={<CertificateUploadPage />} />
+        <Route path="feemgmt/receipt/:recNo"  element={<ReceiptView />} />
         <Route path="feemgmt/fee-summary"     element={<FeeSummary />} />
         <Route path="feemgmt/fee-transaction" element={<FeeTransaction />} />
         <Route path="feemgmt/defaulter-report" element={<DefaulterReport />} />
@@ -177,10 +192,14 @@ export default function App() {
         <Route path="fees/books/receipts"     element={<CS title="Book Sales Receipts" />} />
 
         {/* ── Uniforms ──────────────────────────────────────────── */}
-        <Route path="fees/uniforms"           element={<Uniforms />} />
-        <Route path="fees/uniforms/stock"     element={<CS title="Stock Management" />} />
-        <Route path="fees/uniforms/sell"      element={<CS title="Sell Uniform" />} />
-        <Route path="fees/uniforms/tracking"  element={<CS title="Sales Tracking" />} />
+        <Route path="fees/uniforms"                    element={<Uniforms />} />
+        <Route path="fees/uniforms/stock"              element={<CS title="Stock Management" />} />
+        <Route path="fees/uniforms/sell"               element={<SellUniform />} />
+        <Route path="fees/uniforms/invoice/:id"        element={<UniformInvoicePrint />} />
+        <Route path="fees/uniforms/tracking"           element={<UniformSaleHistory />} />
+        <Route path="fees/uniforms/returns"            element={<UniformReturn />} />
+        <Route path="fees/uniforms/returns/:id/print"  element={<UniformReturnPrint />} />
+        <Route path="fees/uniforms/reports"            element={<UniformReports />} />
 
         {/* ── History & Ledger ───────────────────────────────────── */}
         <Route path="fees/receipts"           element={<ReceiptHistory />} />
@@ -223,7 +242,8 @@ export default function App() {
         <Route path="students/change-admission-no"element={<ChangeAdmissionNo />} />
         <Route path="students/cbse-form"          element={<CS title="CBSE Registration Form" />} />
         <Route path="students/search"             element={<SearchStudent />} />
-        <Route path="students/admit-card"         element={<CS title="Admit Card" />} />
+        <Route path="students/admit-card"         element={<AdmitCard />} />
+        <Route path="students/admit-card/print"   element={<AdmitCardPrint />} />
         <Route path="students/id-card"            element={<IDCard />} />
         <Route path="students/id-card/print"      element={<IDCardPrint />} />
         <Route path="students/edit-master"        element={<CS title="Student Edit Master" />} />
@@ -258,6 +278,7 @@ export default function App() {
         <Route path="frontdesk/hrm/letter"            element={<AddLetter />} />
         <Route path="frontdesk/half-day/add"          element={<AddHalfDay />} />
         <Route path="frontdesk/half-day/list"         element={<HalfDayList />} />
+        <Route path="frontdesk/half-day/requests"     element={<HalfDayRequestList />} />
         <Route path="frontdesk/half-day/:id"          element={<HalfDaySlip />} />
         <Route path="frontdesk/half-day/:id/edit"     element={<AddHalfDay />} />
 
@@ -289,6 +310,9 @@ export default function App() {
 
         {/* ── Administration ─────────────────────────────────────── */}
         <Route path="administration/salary-detail"    element={<SalaryDetail />} />
+        <Route path="administration/generate-salary"  element={<GenerateSalary />} />
+        <Route path="administration/bank-letter"      element={<BankLetter />} />
+        <Route path="administration/bank-letter/print" element={<BankLetterPrint />} />
       </Route>
     </Routes>
   )

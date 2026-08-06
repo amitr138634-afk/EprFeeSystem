@@ -20,6 +20,8 @@ urlpatterns = [
     path('receipts/', views.FeeReceiptListView.as_view(), name='receipt-list'),
     path('receipts/<int:pk>/', views.FeeReceiptDetailView.as_view(), name='receipt-detail'),
     path('receipts/<int:pk>/cancel/', views.CancelReceiptView.as_view(), name='receipt-cancel'),
+    path('payment-receipt/<str:rec_no>/', views.PaymentReceiptDetailView.as_view(), name='payment-receipt-detail'),
+    path('my-receipts/', views.MyReceiptsView.as_view(), name='my-receipts'),
     path('reports/daily/', views.DailyCollectionReportView.as_view(), name='daily-collection'),
     path('reports/monthly/', views.MonthlyCollectionReportView.as_view(), name='monthly-collection'),
     path('reports/classwise/', views.ClasswiseCollectionReportView.as_view(), name='classwise-collection'),
@@ -33,10 +35,19 @@ urlpatterns = [
     path('uniforms/', views.UniformItemListCreateView.as_view(), name='uniform-list'),
     path('uniforms/<int:pk>/', views.UniformItemDetailView.as_view(), name='uniform-detail'),
     path('uniforms/sell/', views.UniformSaleView.as_view(), name='uniform-sale'),
+    path('uniforms/sales/', views.UniformSaleListView.as_view(), name='uniform-sale-list'),
+    path('uniforms/sales/<int:pk>/', views.UniformSaleDetailView.as_view(), name='uniform-sale-detail'),
+    path('uniforms/sales/<int:pk>/cancel/', views.CancelUniformSaleView.as_view(), name='uniform-sale-cancel'),
+    path('uniforms/returns/', views.UniformReturnView.as_view(), name='uniform-return'),
+    path('uniforms/returns/<int:pk>/', views.UniformReturnDetailView.as_view(), name='uniform-return-detail'),
+    path('uniforms/reports/', views.UniformReportsView.as_view(), name='uniform-reports'),
     path('deposits/', views.DepositFeeListCreateView.as_view(), name='deposit-list'),
     path('deposits/<int:pk>/', views.DepositFeeDetailView.as_view(), name='deposit-detail'),
     path('additional/', views.AdditionalFeeListCreateView.as_view(), name='additional-fee-list'),
     path('additional/<int:pk>/', views.AdditionalFeeDetailView.as_view(), name='additional-fee-detail'),
+    path('students/additional-heads/', views.StudentAdditionalHeadListView.as_view(), name='student-additional-head-list'),
+    path('students/additional-heads/assign/', views.AssignAdditionalHeadView.as_view(), name='student-additional-head-assign'),
+    path('students/additional-heads/<int:pk>/', views.RemoveAdditionalHeadView.as_view(), name='student-additional-head-remove'),
     
     # Admission Queries
     path('admission-queries/', views.AdmissionQueryListCreateView.as_view(), name='admission-query-list'),
@@ -55,9 +66,22 @@ urlpatterns = [
     path('students/strength/', views.ClasswiseStrengthView.as_view(), name='student-strength'),
     path('students/list/', views.StudentListReportView.as_view(), name='student-list-report'),
     path('students/id-card/', views.StudentIdCardListView.as_view(), name='student-id-card-list'),
+    path('students/id-card/generate/', views.IDCardGenerateView.as_view(), name='id-card-generate'),
+    path('students/id-card/my-card/', views.MyIDCardsView.as_view(), name='my-id-card'),
+    path('admit-card/tests/', views.AdmitCardTestsView.as_view(), name='admit-card-tests'),
+    path('admit-card/students/', views.AdmitCardStudentListView.as_view(), name='admit-card-students'),
+    path('admit-card/datesheet/', views.AdmitCardDateSheetView.as_view(), name='admit-card-datesheet'),
+    path('admit-card/generate/', views.AdmitCardGenerateView.as_view(), name='admit-card-generate'),
+    path('admit-card/list/', views.AdmitCardListView.as_view(), name='admit-card-list'),
+    path('admit-card/my-list/', views.MyAdmitCardsView.as_view(), name='my-admit-cards'),
+    path('my-fee-summary/', views.StudentFeeSummaryView.as_view(), name='my-fee-summary'),
+    path('my-classmates/', views.MyClassmatesView.as_view(), name='my-classmates'),
+    path('my-transport/', views.MyTransportView.as_view(), name='my-transport'),
+    path('my-teachers/', views.MyTeachersView.as_view(), name='my-teachers'),
     path('students/dynamic-report/', views.DynamicStudentReportView.as_view(), name='student-dynamic-report'),
     path('students/dynamic-report/<int:pk>/', views.DynamicStudentReportView.as_view(), name='student-dynamic-report-update'),
     path('students/<int:student_id>/profile/', views.StudentProfileView.as_view(), name='student-profile'),
+    path('students/<int:student_id>/generate-credentials/', views.GenerateStudentCredentialsView.as_view(), name='student-generate-credentials'),
     path('students/by-class/', views.StudentsByClassView.as_view(), name='students-by-class'),
     path('students/promote-class/', views.PromoteStudentsView.as_view(), name='promote-students'),
     path('students/change-section/', views.ChangeSectionView.as_view(), name='change-section'),
@@ -88,6 +112,7 @@ urlpatterns = [
     path('summary/head-names/', views.FeeHeadNamesView.as_view(), name='fee-summary-head-names'),
     path('transactions/', views.FeeTransactionView.as_view(), name='fee-transactions'),
     path('defaulters/period/', views.PeriodDefaulterView.as_view(), name='fee-defaulters-period'),
+    path('defaulters/my-class/', views.TeacherDefaulterListView.as_view(), name='fee-defaulters-my-class'),
     path('defaulters/datewise/', views.DateWiseDefaulterView.as_view(), name='fee-defaulters-datewise'),
 
     # Student Ledger
@@ -101,6 +126,13 @@ urlpatterns = [
     path('staff/departments/', views.StaffDepartmentListView.as_view(), name='staff-departments'),
     path('staff/salary/', views.StaffSalaryView.as_view(), name='staff-salary-list'),
     path('staff/salary/<int:staff_id>/', views.StaffSalaryView.as_view(), name='staff-salary-save'),
+
+    # Generate Salary / Bank Letter — monthly payroll runs built on the
+    # salary structure above
+    path('staff/salary-monthly/generate/', views.GenerateSalaryView.as_view(), name='salary-monthly-generate'),
+    path('staff/salary-monthly/', views.SalaryMonthListView.as_view(), name='salary-monthly-list'),
+    path('staff/salary-monthly/<int:pk>/', views.SalaryMonthDetailView.as_view(), name='salary-monthly-detail'),
+    path('staff/salary-monthly/finalize/', views.FinalizeSalaryView.as_view(), name='salary-monthly-finalize'),
 
     # Razorpay online payment
     path('online-payment/create-order/', views.RazorpayCreateOrderView.as_view(), name='razorpay-create-order'),

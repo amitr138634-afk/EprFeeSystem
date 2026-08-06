@@ -59,6 +59,8 @@ const SCHOOL_ADMIN_NAV = [
       { label: 'Grade Scale',        to: '/academics/grade-scale' },
       { label: 'Calculation Master', to: '/academics/calculation' },
       { label: 'Class Results',      to: '/academics/results' },
+      { label: 'Create Newsfeed',    to: '/academics/newsfeed/create' },
+      { label: 'Newsfeed',           to: '/academics/newsfeed' },
     ],
   },
   {
@@ -68,6 +70,7 @@ const SCHOOL_ADMIN_NAV = [
       { label: 'Period Master',  to: '/masters/periods' },
       { label: 'Grade Master',   to: '/cce/grade-master' },
       { label: 'Test Master',    to: '/cce/test-master' },
+      { label: 'Test Schedule',  to: '/cce/test-schedule' },
       { label: 'Co-Scholastic Subject Master', to: '/cce/co-scholastic-subjects' },
     ],
   },

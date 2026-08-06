@@ -23,8 +23,8 @@ export default function HomeworkReport() {
     queryKey: ['homework-report', applied],
     queryFn: () => academicsApi.homeworkList({
       date: applied.date || undefined,
-      class_name: applied.className || undefined,
-      section_name: applied.sectionName || undefined,
+      class_id: applied.classId || undefined,
+      section_id: applied.sectionId || undefined,
     }).then(listOf),
     enabled: !!applied,
   })
@@ -92,9 +92,9 @@ export default function HomeworkReport() {
             {rows.map(hw => (
               <tr key={hw.id}>
                 <td className="whitespace-nowrap">{fmtDate(hw.homework_date)}</td>
-                <td className="font-medium">{hw.class_name}</td>
-                <td>{hw.section_name || '—'}</td>
-                <td className="font-medium">{hw.subject}</td>
+                <td className="font-medium">{hw.class_display}</td>
+                <td>{hw.section_display || '—'}</td>
+                <td className="font-medium">{hw.subject_display}</td>
                 <td className="max-w-[220px] truncate" title={hw.description}>{hw.description || '—'}</td>
                 <td>{hw.file_url ? <a href={hw.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-green-700 hover:underline text-xs"><Paperclip size={13} /> View</a> : <span className="text-gray-300">—</span>}</td>
                 <td>{hw.link ? <a href={hw.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline text-xs"><Link2 size={13} /> Open</a> : <span className="text-gray-300">—</span>}</td>
@@ -113,7 +113,7 @@ export default function HomeworkReport() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setViewing(null)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h3 className="text-base font-bold text-gray-900">{viewing.subject} — {viewing.class_name}-{viewing.section_name}</h3>
+              <h3 className="text-base font-bold text-gray-900">{viewing.subject_display} — {viewing.class_display}-{viewing.section_display}</h3>
               <button onClick={() => setViewing(null)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400"><X size={18} /></button>
             </div>
             <div className="px-6 py-5 space-y-4">

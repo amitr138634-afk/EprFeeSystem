@@ -10,7 +10,7 @@ const today = () => new Date().toISOString().split('T')[0]
 const fmtDate = (d) => { if (!d) return '—'; const p = String(d).split('-'); return p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : d }
 const ACCEPT = '.pdf,.doc,.docx,.jpg,.jpeg,.png'
 const MAX_MB = 10
-const BLANK = { notice_date: today(), class_id: '', class_name: '', section_name: '', heading: '', message: '' }
+const BLANK = { notice_date: today(), class_id: '', section_name: '', heading: '', message: '' }
 
 export default function StudentNotice() {
   const qc = useQueryClient()
@@ -18,7 +18,8 @@ export default function StudentNotice() {
   const [file, setFile] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [search, setSearch] = useState('')
-  const [filterClass, setFilterClass] = useState('')
+  const [filterClassId, setFilterClassId] = useState('')
+  const [selectedIds, setSelectedIds] = useState([])
 
   const { data: classes = [] } = useQuery({ queryKey: ['sn-classes'], queryFn: () => studentApi.classMasters().then(listOf) })
   const { data: sections = [] } = useQuery({
@@ -27,8 +28,8 @@ export default function StudentNotice() {
     enabled: !!form.class_id,
   })
   const { data: rows = [], isLoading } = useQuery({
-    queryKey: ['student-notices', search, filterClass],
-    queryFn: () => academicsApi.studentNotices({ search: search || undefined, class_name: filterClass || undefined }).then(listOf),
+    queryKey: ['student-notices', search, filterClassId],
+    queryFn: () => academicsApi.studentNotices({ search: search || undefined, class_id: filterClassId || undefined }).then(listOf),
   })
 
   const reset = () => { setForm(BLANK); setFile(null); setEditingId(null) }
@@ -36,7 +37,10 @@ export default function StudentNotice() {
   const buildFd = () => {
     const fd = new FormData()
     fd.append('notice_date', form.notice_date)
-    fd.append('class_name', form.class_name)
+    // class_name/section_name are input-only (not stored) — the backend
+    // resolves them to the real class_id/section_id it persists.
+    const c = classes.find(x => String(x.id) === String(form.class_id))
+    fd.append('class_name', c?.class_name || '')
     fd.append('section_name', form.section_name || '')
     fd.append('heading', form.heading)
     fd.append('message', form.message || '')
@@ -54,10 +58,18 @@ export default function StudentNotice() {
     onSuccess: () => { qc.invalidateQueries(['student-notices']); toast.success('Deleted') },
     onError: () => toast.error('Failed to delete'),
   })
+  const bulkDelMut = useMutation({
+    mutationFn: (ids) => academicsApi.bulkDeleteStudentNotices(ids),
+    onSuccess: (res) => {
+      qc.invalidateQueries(['student-notices'])
+      toast.success(res.data?.detail || 'Deleted')
+      setSelectedIds([])
+    },
+    onError: (e) => toast.error(e.response?.data?.detail || 'Failed to delete selected notices'),
+  })
 
   const selectClass = (id) => {
-    const c = classes.find(x => String(x.id) === String(id))
-    setForm(f => ({ ...f, class_id: id, class_name: c?.class_name || '', section_name: '' }))
+    setForm(f => ({ ...f, class_id: id, section_name: '' }))
   }
 
   const onFile = (e) => {
@@ -68,19 +80,26 @@ export default function StudentNotice() {
   }
 
   const onEdit = (r) => {
-    const c = classes.find(x => x.class_name === r.class_name)
-    setForm({ notice_date: r.notice_date, class_id: c?.id || '', class_name: r.class_name, section_name: r.section_name || '', heading: r.heading, message: r.message || '' })
+    const c = classes.find(x => x.class_name === r.class_display)
+    setForm({ notice_date: r.notice_date, class_id: c?.id || '', section_name: r.section_display || '', heading: r.heading, message: r.message || '' })
     setFile(null); setEditingId(r.id)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const onSubmit = (e) => {
     e.preventDefault()
-    if (!form.notice_date || !form.class_name || !form.heading.trim()) { toast.error('Date, Class and Notice Heading are required'); return }
+    if (!form.notice_date || !form.class_id || !form.heading.trim()) { toast.error('Date, Class and Notice Heading are required'); return }
     saveMut.mutate()
   }
 
   const onDelete = (id) => { if (window.confirm('Delete this notice?')) delMut.mutate(id) }
+
+  const toggleSelect = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  const toggleSelectAll = () => setSelectedIds(prev => prev.length === rows.length ? [] : rows.map(r => r.id))
+  const onBulkDelete = () => {
+    if (selectedIds.length === 0) return
+    if (window.confirm(`Delete ${selectedIds.length} selected notice(s)?`)) bulkDelMut.mutate(selectedIds)
+  }
 
   return (
     <div className="space-y-6">
@@ -104,14 +123,14 @@ export default function StudentNotice() {
             </div>
             <div>
               <label className="form-label">Class *</label>
-              <select className="form-select" value={form.class_id} onChange={e => selectClass(e.target.value)} required>
+              <select className="form-select" value={form.class_id} onChange={e => selectClass(e.target.value)} disabled={!!editingId} required>
                 <option value="">Select Class</option>
                 {classes.map(c => <option key={c.id} value={c.id}>{c.class_name}</option>)}
               </select>
             </div>
             <div>
               <label className="form-label">Section</label>
-              <select className="form-select" value={form.section_name} onChange={e => setForm(f => ({ ...f, section_name: e.target.value }))} disabled={!form.class_id}>
+              <select className="form-select" value={form.section_name} onChange={e => setForm(f => ({ ...f, section_name: e.target.value }))} disabled={!form.class_id || !!editingId}>
                 <option value="">All Sections</option>
                 {sections.map(s => <option key={s.id} value={s.section_name}>{s.section_name}</option>)}
               </select>
@@ -140,28 +159,50 @@ export default function StudentNotice() {
       <div className="card p-4 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[200px]">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input className="form-input pl-9" placeholder="Search heading, sender, message..." value={search} onChange={e => setSearch(e.target.value)} />
+          <input className="form-input pl-9" placeholder="Search heading, message..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <select className="form-select max-w-[200px]" value={filterClass} onChange={e => setFilterClass(e.target.value)}>
+        <select className="form-select max-w-[200px]" value={filterClassId} onChange={e => setFilterClassId(e.target.value)}>
           <option value="">All Classes</option>
-          {classes.map(c => <option key={c.id} value={c.class_name}>{c.class_name}</option>)}
+          {classes.map(c => <option key={c.id} value={c.id}>{c.class_name}</option>)}
         </select>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={onBulkDelete}
+            disabled={bulkDelMut.isPending}
+            className="btn-secondary text-red-600 hover:bg-red-50 gap-1.5"
+          >
+            <Trash2 size={14} /> {bulkDelMut.isPending ? 'Deleting...' : `Delete Selected (${selectedIds.length})`}
+          </button>
+        )}
       </div>
 
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th>Date</th><th>Class</th><th>Section</th><th>Sender</th><th>Notice Heading</th><th>Attachment</th><th className="text-center">Actions</th></tr>
+            <tr>
+              <th className="w-8">
+                <input
+                  type="checkbox"
+                  checked={rows.length > 0 && selectedIds.length === rows.length}
+                  onChange={toggleSelectAll}
+                />
+              </th>
+              <th>Date</th><th>Class</th><th>Section</th><th>Sender</th><th>Notice Heading</th><th>Attachment</th><th className="text-center">Actions</th>
+            </tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={7} className="text-center py-8 text-gray-400">Loading...</td></tr>}
-            {!isLoading && rows.length === 0 && <tr><td colSpan={7} className="text-center py-8 text-gray-400">No notices found.</td></tr>}
+            {isLoading && <tr><td colSpan={8} className="text-center py-8 text-gray-400">Loading...</td></tr>}
+            {!isLoading && rows.length === 0 && <tr><td colSpan={8} className="text-center py-8 text-gray-400">No notices found.</td></tr>}
             {rows.map(r => (
               <tr key={r.id}>
+                <td>
+                  <input type="checkbox" checked={selectedIds.includes(r.id)} onChange={() => toggleSelect(r.id)} />
+                </td>
                 <td className="whitespace-nowrap">{fmtDate(r.notice_date)}</td>
-                <td className="font-medium">{r.class_name}</td>
-                <td>{r.section_name || 'All'}</td>
-                <td>{r.sender || '—'}</td>
+                <td className="font-medium">{r.class_display}</td>
+                <td>{r.section_display || 'All'}</td>
+                <td>{r.sender_name || '—'}</td>
                 <td className="max-w-[240px] truncate" title={r.heading}>{r.heading}</td>
                 <td>
                   {r.attachment_url

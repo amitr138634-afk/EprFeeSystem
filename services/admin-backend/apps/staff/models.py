@@ -130,6 +130,11 @@ class Staff(models.Model):
     staff_type = models.CharField(max_length=15, choices=STAFF_TYPE_CHOICES, default='teaching')
     class_assigned = models.ForeignKey('students.ClassMaster', on_delete=models.SET_NULL, null=True, blank=True, related_name='class_teachers')
     section_assigned = models.ForeignKey('students.ClassSectionMaster', on_delete=models.SET_NULL, null=True, blank=True, related_name='section_teachers')
+    # Which subjects this staff member teaches (Timetable's Subject master) —
+    # independent of class_assigned/section_assigned (being a Class Teacher).
+    # Drives which subjects show up for them in the Teacher App's Marks
+    # Feeding subject picker.
+    subjects = models.ManyToManyField('timetable.Subject', blank=True, related_name='teachers')
     joining_date = models.DateField()
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
     qualification = models.CharField(max_length=200, blank=True)

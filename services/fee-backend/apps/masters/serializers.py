@@ -139,3 +139,15 @@ class StudentDetailSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at']
 
+    def to_internal_value(self, data):
+        # username is unique=True + null=True: many students legitimately have
+        # no portal username yet. A blank '' from the form (vs. Python's None)
+        # would trip the uniqueness check the moment a second such student
+        # saves — normalize '' to None here so it hits DRF's null-skips-
+        # UniqueValidator path instead.
+        username = data.get('username') if hasattr(data, 'get') else None
+        if username == '':
+            data = data.dict() if hasattr(data, 'dict') else dict(data)
+            data['username'] = None
+        return super().to_internal_value(data)
+

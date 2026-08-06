@@ -163,7 +163,16 @@ export default function PayFeePage() {
     mutationFn: (payload) => feeApi.payStudentFee(studentId, payload),
     onSuccess: (res) => {
       toast.success(res.data?.detail || 'Fee payment recorded successfully!')
-      backTo()
+      if (res.data?.username) {
+        toast.success(`Portal login generated — Username: ${res.data.username} / Password: ${res.data.password}`, { duration: 8000 })
+      }
+      // Straight to the printable receipt instead of back to the profile —
+      // the whole point of paying is walking away with a receipt in hand.
+      if (res.data?.receipt_no) {
+        navigate(`/feemgmt/receipt/${res.data.receipt_no}`)
+      } else {
+        backTo()
+      }
     },
     onError: (error) => {
       const errors = error.response?.data?.errors

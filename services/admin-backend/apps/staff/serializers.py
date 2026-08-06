@@ -36,11 +36,17 @@ class StaffSerializer(serializers.ModelSerializer):
     designation_name = serializers.CharField(source='designation.name', read_only=True)
     class_name = serializers.CharField(source='class_assigned.class_name', read_only=True)
     section_name = serializers.CharField(source='section_assigned.section_name', read_only=True)
+    # `subjects` itself (a plain PrimaryKeyRelatedField list, via fields='__all__')
+    # is what's read/written for the multi-select; this is just for display.
+    subject_names = serializers.SerializerMethodField()
 
     class Meta:
         model = Staff
         fields = '__all__'  # username + password are plain fields (no hashing for now)
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_subject_names(self, obj):
+        return list(obj.subjects.values_list('name', flat=True))
 
     def validate_username(self, value):
         value = (value or '').strip()
@@ -59,14 +65,18 @@ class StaffListSerializer(serializers.ModelSerializer):
     designation_name = serializers.CharField(source='designation.name', read_only=True)
     class_name = serializers.CharField(source='class_assigned.class_name', read_only=True)
     section_name = serializers.CharField(source='section_assigned.section_name', read_only=True)
+    subject_names = serializers.SerializerMethodField()
 
     class Meta:
         model = Staff
         fields = [
             'id', 'employee_id', 'full_name', 'first_name', 'last_name',
             'email', 'phone', 'department_name', 'designation_name',
-            'class_name', 'section_name', 'staff_type', 'photo', 'status', 'joining_date'
+            'class_name', 'section_name', 'subject_names', 'staff_type', 'photo', 'status', 'joining_date'
         ]
+
+    def get_subject_names(self, obj):
+        return list(obj.subjects.values_list('name', flat=True))
 
 
 class ShiftSerializer(serializers.ModelSerializer):

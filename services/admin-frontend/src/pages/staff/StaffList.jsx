@@ -35,6 +35,22 @@ export default function StaffList() {
     },
     { key: 'department_name', label: 'Department' },
     { key: 'designation_name', label: 'Designation' },
+    {
+      key: 'subject_names',
+      label: 'Subjects',
+      render: (val) => {
+        const names = val || []
+        if (names.length === 0) return <span className="text-gray-300">—</span>
+        return (
+          <div className="flex flex-wrap gap-1 max-w-[160px]">
+            {names.slice(0, 2).map(n => (
+              <span key={n} className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[11px]">{n}</span>
+            ))}
+            {names.length > 2 && <span className="text-[11px] text-gray-400 self-center">+{names.length - 2}</span>}
+          </div>
+        )
+      },
+    },
     { key: 'phone', label: 'Phone' },
     { key: 'email', label: 'Email' },
     {

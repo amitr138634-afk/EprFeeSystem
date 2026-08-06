@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Save, Calendar, Copy, Check, Loader2, BookOpen, Users, AlertCircle } from 'lucide-react'
 import api, { studentApi, staffApi } from '../../services/api'
+import useAuthStore from '../../store/authStore'
 
 const DAYS = [
   { value: 'MON', label: 'Monday' },
@@ -13,8 +14,11 @@ const DAYS = [
 
 export default function AddUpdateTimetable() {
   const queryClient = useQueryClient()
-  const currentYear = new Date().getFullYear()
-  const [sessionYear, setSessionYear] = useState(`${currentYear}-${currentYear + 1}`)
+  // Session comes from the school's active session (JWT claim), never a
+  // manually-typed value — a mismatched self-computed year here silently
+  // orphans saved timetable rows from every other CCE screen that filters
+  // by the real active session.
+  const sessionYear = useAuthStore(s => s.currentSession?.session_year) || ''
   const [selectedClass, setSelectedClass] = useState('')
   const [selectedSection, setSelectedSection] = useState('') // Single select
   const [showGrid, setShowGrid] = useState(false)
@@ -223,6 +227,10 @@ export default function AddUpdateTimetable() {
   })
 
   const handleLoadClass = () => {
+    if (!sessionYear) {
+      alert('⚠️ No active session found — set an active session before editing the timetable.')
+      return
+    }
     if (!selectedClass) {
       alert('⚠️ Please select a class')
       return
@@ -424,7 +432,12 @@ export default function AddUpdateTimetable() {
 
       {/* Class & Section Selection */}
       <div className="bg-white rounded-lg shadow p-6">
-        <div className="grid grid-cols-4 gap-6">
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-sm text-gray-500">
+            Session: <span className="font-semibold text-gray-800">{sessionYear || '—'}</span>
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Select Class <span className="text-red-500">*</span>
@@ -468,19 +481,6 @@ export default function AddUpdateTimetable() {
                 </option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Session Year
-            </label>
-            <input
-              type="text"
-              value={sessionYear}
-              onChange={(e) => setSessionYear(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-              placeholder="2024-2025"
-            />
           </div>
 
           <div className="flex items-end">

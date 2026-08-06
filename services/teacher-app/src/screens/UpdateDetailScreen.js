@@ -4,6 +4,7 @@ import {
   ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native'
 import { teacherApi } from '../api'
+import { useAuth } from '../store/auth'
 
 // Sections of the editable form. Only personal/contact details are editable;
 // identity/employment fields come from the admin panel and are shown read-only.
@@ -48,6 +49,7 @@ const SECTIONS = [
 const ALL_KEYS = SECTIONS.flatMap(s => s.fields.map(f => f.key))
 
 export default function UpdateDetailScreen() {
+  const { logout } = useAuth()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -116,7 +118,7 @@ export default function UpdateDetailScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Text style={styles.heading}>Update Detail</Text>
+        <Text style={styles.heading}>Profile</Text>
         <Text style={styles.sub}>Keep your personal and contact information up to date.</Text>
 
         {readonly && (
@@ -158,6 +160,10 @@ export default function UpdateDetailScreen() {
         <TouchableOpacity style={[styles.button, saving && { opacity: 0.7 }]} onPress={onSave} disabled={saving}>
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Save Changes</Text>}
         </TouchableOpacity>
+
+        <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+          <Text style={styles.logoutButtonText}>Logout</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -179,4 +185,6 @@ const styles = StyleSheet.create({
   success: { color: '#16a34a', fontSize: 13, marginTop: 4, marginBottom: 4, fontWeight: '600' },
   button: { backgroundColor: '#2563eb', borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  logoutButton: { backgroundColor: '#fee2e2', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 14 },
+  logoutButtonText: { color: '#dc2626', fontSize: 15, fontWeight: '700' },
 })

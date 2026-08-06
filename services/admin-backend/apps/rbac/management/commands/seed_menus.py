@@ -54,6 +54,9 @@ TREE = [
         {'code': 'academics.staff_notice', 'label': 'Staff Notice', 'url_path': '/academics/staff-notice'},
         {'code': 'academics.datesheet', 'label': 'Date Sheet', 'url_path': '/academics/datesheet'},
         {'code': 'academics.study_material', 'label': 'Study Material', 'url_path': '/academics/study-material'},
+        {'code': 'academics.newsfeed_create', 'label': 'Create Newsfeed', 'url_path': '/academics/newsfeed/create'},
+        {'code': 'academics.newsfeed_list', 'label': 'Newsfeed', 'url_path': '/academics/newsfeed'},
+        {'code': 'academics.event_calendar', 'label': 'Event Calendar', 'url_path': '/academics/event-calendar'},
     ]},
     {'code': 'homework', 'label': 'Homework', 'children': [
         {'code': 'homework.create', 'label': 'Create Homework', 'url_path': '/academics/homework/create'},
@@ -65,6 +68,7 @@ TREE = [
         {'code': 'masters.periods', 'label': 'Period Master', 'url_path': '/masters/periods'},
         {'code': 'masters.grade', 'label': 'Grade Master', 'url_path': '/cce/grade-master'},
         {'code': 'masters.test', 'label': 'Test Master', 'url_path': '/cce/test-master'},
+        {'code': 'masters.test_schedule', 'label': 'Test Schedule', 'url_path': '/cce/test-schedule'},
         {'code': 'masters.co_scholastic', 'label': 'Co-Scholastic Subject Master', 'url_path': '/cce/co-scholastic-subjects'},
     ]},
     {'code': 'timetable', 'label': 'Timetable', 'children': [

@@ -114,9 +114,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        # Teacher tokens (principal='teacher') resolve to a synthetic principal;
-        # all other tokens fall through to the normal central-User JWT auth.
-        'utils.teacher_auth.TeacherJWTAuthentication',
+        # StudentJWTAuthentication chains -> TeacherJWTAuthentication ->
+        # standard central-User JWT auth, checking principal='student', then
+        # principal='teacher', then falling through to a normal User lookup.
+        # Only ONE of these should ever be listed here — see the module
+        # docstring in utils/student_auth.py for why listing both
+        # independently would break teacher-token auth.
+        'utils.student_auth.StudentJWTAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',

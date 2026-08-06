@@ -3,10 +3,20 @@ import { useQuery } from "@tanstack/react-query";
 import { Calendar, FileText, Printer, Download } from "lucide-react";
 import { attendanceApi, studentsApi } from "../../services/api";
 
+const STATUS_LABEL = { P: 'P', A: 'A', L: 'L', HD: 'HD', LV: 'LV' };
+const STATUS_CLASS = {
+  P: 'bg-green-100 text-green-700',
+  A: 'bg-red-100 text-red-700',
+  L: 'bg-yellow-100 text-yellow-700',
+  HD: 'bg-orange-100 text-orange-700',
+  LV: 'bg-purple-100 text-purple-700',
+};
+
 export default function AttendanceRegister() {
   const currentDate = new Date();
   const [filters, setFilters] = useState({
-    date: currentDate.toISOString().split('T')[0],
+    month: (currentDate.getMonth() + 1).toString().padStart(2, '0'),
+    year: currentDate.getFullYear().toString(),
     classId: '',
     section: '',
   });
@@ -48,82 +58,53 @@ export default function AttendanceRegister() {
     sections = Array.isArray(sectionsResponse.data) ? sectionsResponse.data : [];
   }
 
-  // Fetch students
-  const { data: studentsData } = useQuery({
-    queryKey: ['students', filters.classId, filters.section],
+  // Fetch the monthly register matrix
+  const { data: registerData, isLoading } = useQuery({
+    queryKey: ['attendance-register', filters.classId, filters.section, filters.month, filters.year],
     queryFn: async () => {
-      const selectedClass = classes.find(c => c.id == filters.classId);
-      const response = await studentsApi.list({
-        class_name: selectedClass?.class_name,
-        section: filters.section,
-        status: 'active',
-      });
-      return response.data;
-    },
-    enabled: !!filters.classId && !!filters.section && classes.length > 0,
-  });
-
-  // Fetch attendance for selected date
-  const { data: attendanceData, isLoading } = useQuery({
-    queryKey: ['attendance-register', filters],
-    queryFn: async () => {
-      const response = await attendanceApi.studentList({
-        date: filters.date,
+      const response = await attendanceApi.register({
         class_id: filters.classId,
         section: filters.section,
+        month: filters.month,
+        year: filters.year,
       });
       return response.data;
     },
-    enabled: !!filters.date && !!filters.classId && !!filters.section,
+    enabled: !!filters.classId && !!filters.section,
   });
 
-  const students = studentsData?.results || studentsData || [];
-  const attendance = Array.isArray(attendanceData) ? attendanceData : (attendanceData?.results || []);
-
-  // Create attendance map for quick lookup
-  const attendanceMap = {};
-  attendance.forEach(att => {
-    attendanceMap[att.student] = att;
-  });
-
-  const stats = {
-    total: students.length,
-    present: attendance.filter(a => a.status === 'present').length,
-    absent: attendance.filter(a => a.status === 'absent').length,
-    late: attendance.filter(a => a.status === 'late').length,
-    notMarked: students.length - attendance.length,
-  };
+  const students = registerData?.students || [];
+  const days = registerData?.days || [];
+  const grid = registerData?.attendance || {};
 
   const handlePrint = () => window.print();
 
   const handleExport = () => {
     const csvContent = [
-      ['S.No', 'Admission No', 'Student Name', 'Father Name', 'Status', 'Remarks'].join(','),
-      ...students.map((student, index) => {
-        const att = attendanceMap[student.id];
-        return [
-          index + 1,
-          student.admission_no,
-          student.student_name,
-          student.father_name,
-          att?.status || 'Not Marked',
-          att?.remarks || ''
-        ].join(',');
-      }),
+      ['Admission No', 'Student Name', ...days.map(d => String(d.day).padStart(2, '0')),
+        'Present', 'Absent', 'Late', 'Half Day', 'Leave', 'Attendance %'].join(','),
+      ...students.map(s => [
+        s.admission_no,
+        s.student_name,
+        ...days.map(d => grid[s.id]?.[d.day] || ''),
+        s.present, s.absent, s.late, s.half_day, s.leave,
+        s.percentage != null ? `${s.percentage}%` : '—',
+      ].join(',')),
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `attendance-register-${filters.date}.csv`;
+    a.download = `attendance-register-${filters.year}-${filters.month}.csv`;
     a.click();
   };
 
   const selectedClass = classes.find(c => c.id == filters.classId);
+  const monthName = new Date(filters.year, filters.month - 1).toLocaleDateString('en-US', { month: 'long' });
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-6 max-w-full mx-auto">
       {/* Header */}
       <div className="mb-6 print:mb-4">
         <div className="flex items-center justify-between">
@@ -132,7 +113,7 @@ export default function AttendanceRegister() {
               <FileText className="w-6 h-6" />
               Attendance Register
             </h1>
-            <p className="text-gray-600 mt-1">Date-wise attendance register for students</p>
+            <p className="text-gray-600 mt-1">Monthly attendance register — dates down, students across</p>
           </div>
           <div className="flex gap-2 print:hidden">
             <button
@@ -159,14 +140,19 @@ export default function AttendanceRegister() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               <Calendar className="w-4 h-4 inline mr-1" />
-              Date *
+              Month * <span className="text-gray-400 font-normal normal-case">({filters.year})</span>
             </label>
-            <input
-              type="date"
-              value={filters.date}
-              onChange={(e) => setFilters({ ...filters, date: e.target.value })}
+            <select
+              value={filters.month}
+              onChange={(e) => setFilters({ ...filters, month: e.target.value })}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
+            >
+              {Array.from({ length: 12 }, (_, i) => (
+                <option key={i + 1} value={(i + 1).toString().padStart(2, '0')}>
+                  {new Date(2024, i).toLocaleDateString('en-US', { month: 'long' })}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -200,45 +186,30 @@ export default function AttendanceRegister() {
         </div>
       </div>
 
-      {/* Statistics */}
+      {/* Legend */}
       {students.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 print:mb-4">
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-xs text-blue-600 font-medium">Total</p>
-            <p className="text-2xl font-bold text-blue-700">{stats.total}</p>
-          </div>
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <p className="text-xs text-green-600 font-medium">Present</p>
-            <p className="text-2xl font-bold text-green-700">{stats.present}</p>
-          </div>
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-            <p className="text-xs text-red-600 font-medium">Absent</p>
-            <p className="text-2xl font-bold text-red-700">{stats.absent}</p>
-          </div>
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-            <p className="text-xs text-yellow-600 font-medium">Late</p>
-            <p className="text-2xl font-bold text-yellow-700">{stats.late}</p>
-          </div>
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <p className="text-xs text-gray-600 font-medium">Not Marked</p>
-            <p className="text-2xl font-bold text-gray-700">{stats.notMarked}</p>
-          </div>
+        <div className="flex flex-wrap gap-3 mb-4 print:hidden">
+          {Object.entries({ P: 'Present', A: 'Absent', L: 'Late', HD: 'Half Day', LV: 'Leave' }).map(([code, label]) => (
+            <span key={code} className={`px-2.5 py-1 rounded text-xs font-medium ${STATUS_CLASS[code]}`}>
+              {code} = {label}
+            </span>
+          ))}
         </div>
       )}
 
       {/* Register Header for Print */}
       <div className="hidden print:block mb-4 text-center border-b-2 border-gray-300 pb-3">
         <h2 className="text-xl font-bold">Attendance Register</h2>
-        <p className="text-sm">Class: {selectedClass?.class_name} - {filters.section} | Date: {new Date(filters.date).toLocaleDateString()}</p>
+        <p className="text-sm">Class: {selectedClass?.class_name} - {filters.section} | {monthName} {filters.year}</p>
       </div>
 
-      {/* Attendance Table */}
+      {/* Register Matrix */}
       <div className="bg-white rounded-lg shadow-sm overflow-hidden">
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading register...</div>
         ) : !filters.classId || !filters.section ? (
           <div className="p-8 text-center text-gray-500">
-            Please select date, class, and section to view register
+            Please select month, year, class, and section to view the register
           </div>
         ) : students.length === 0 ? (
           <div className="p-8 text-center text-gray-500">
@@ -246,49 +217,68 @@ export default function AttendanceRegister() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="text-sm border-collapse">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase w-16">S.No</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Admission No</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Student Name</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Father Name</th>
-                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase print:hidden">Remarks</th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase sticky left-0 bg-gray-50 z-10 whitespace-nowrap w-48">
+                    Student
+                  </th>
+                  {days.map(d => {
+                    const isWeekend = d.weekday === 'Saturday' || d.weekday === 'Sunday';
+                    return (
+                      <th
+                        key={d.day}
+                        title={d.weekday}
+                        className={`px-1.5 py-2 text-center text-xs font-medium text-gray-500 whitespace-nowrap border-l border-gray-100 ${isWeekend ? 'bg-gray-100' : ''}`}
+                      >
+                        {String(d.day).padStart(2, '0')}
+                        <div className="text-[9px] text-gray-400 font-normal">{d.weekday.slice(0, 1)}</div>
+                      </th>
+                    );
+                  })}
+                  <th className="px-2 py-2 text-center text-xs font-medium text-green-700 whitespace-nowrap border-l-2 border-gray-200 bg-green-50">P</th>
+                  <th className="px-2 py-2 text-center text-xs font-medium text-red-700 whitespace-nowrap bg-red-50">A</th>
+                  <th className="px-2 py-2 text-center text-xs font-medium text-yellow-700 whitespace-nowrap bg-yellow-50">L</th>
+                  <th className="px-2 py-2 text-center text-xs font-medium text-orange-700 whitespace-nowrap bg-orange-50">HD</th>
+                  <th className="px-2 py-2 text-center text-xs font-medium text-purple-700 whitespace-nowrap bg-purple-50">LV</th>
+                  <th className="px-2 py-2 text-center text-xs font-medium text-gray-700 whitespace-nowrap bg-gray-100">%</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
-                {students.map((student, index) => {
-                  const att = attendanceMap[student.id];
-                  return (
-                    <tr key={student.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 text-sm text-gray-900">{index + 1}</td>
-                      <td className="px-4 py-3 text-sm text-gray-900">{student.admission_no}</td>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">{student.student_name}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600">{student.father_name}</td>
-                      <td className="px-4 py-3 text-center">
-                        {att ? (
-                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                            att.status === 'present' ? 'bg-green-100 text-green-700' :
-                            att.status === 'absent' ? 'bg-red-100 text-red-700' :
-                            att.status === 'late' ? 'bg-yellow-100 text-yellow-700' :
-                            att.status === 'half_day' ? 'bg-orange-100 text-orange-700' :
-                            'bg-purple-100 text-purple-700'
-                          }`}>
-                            {att.status.replace('_', ' ').toUpperCase()}
-                          </span>
-                        ) : (
-                          <span className="px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                            NOT MARKED
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 print:hidden">
-                        {att?.remarks || '-'}
-                      </td>
-                    </tr>
-                  );
-                })}
+              <tbody className="divide-y divide-gray-100">
+                {students.map(s => (
+                  <tr key={s.id} className="hover:bg-gray-50">
+                    <td
+                      title={s.student_name}
+                      className="px-3 py-1.5 text-xs font-medium text-gray-800 sticky left-0 z-10 whitespace-nowrap bg-white w-48"
+                    >
+                      {s.student_name}
+                      <div className="text-[10px] text-gray-400 font-normal">{s.admission_no}</div>
+                    </td>
+                    {days.map(d => {
+                      const isWeekend = d.weekday === 'Saturday' || d.weekday === 'Sunday';
+                      const status = grid[s.id]?.[d.day];
+                      return (
+                        <td key={d.day} className={`px-1.5 py-1.5 text-center border-l border-gray-50 ${isWeekend ? 'bg-gray-50/60' : ''}`}>
+                          {status ? (
+                            <span className={`inline-block w-8 rounded text-[11px] font-semibold py-0.5 ${STATUS_CLASS[status] || 'bg-gray-100 text-gray-600'}`}>
+                              {STATUS_LABEL[status] || status}
+                            </span>
+                          ) : (
+                            <span className="text-gray-300">-</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="px-2 py-1.5 text-center text-xs font-semibold text-green-700 border-l-2 border-gray-200 bg-green-50/40">{s.present}</td>
+                    <td className="px-2 py-1.5 text-center text-xs font-semibold text-red-700 bg-red-50/40">{s.absent}</td>
+                    <td className="px-2 py-1.5 text-center text-xs font-semibold text-yellow-700 bg-yellow-50/40">{s.late}</td>
+                    <td className="px-2 py-1.5 text-center text-xs font-semibold text-orange-700 bg-orange-50/40">{s.half_day}</td>
+                    <td className="px-2 py-1.5 text-center text-xs font-semibold text-purple-700 bg-purple-50/40">{s.leave}</td>
+                    <td className="px-2 py-1.5 text-center text-xs font-bold text-gray-800 bg-gray-50">
+                      {s.percentage != null ? `${s.percentage}%` : '—'}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -89,19 +89,19 @@ export default function MonthlyAttendance() {
   // Create attendance map: { studentId: { date: status } }
   const attendanceMap = {};
   attendance.forEach(att => {
-    if (!attendanceMap[att.student]) {
-      attendanceMap[att.student] = {};
+    if (!attendanceMap[att.stu]) {
+      attendanceMap[att.stu] = {};
     }
     const day = new Date(att.date).getDate();
-    attendanceMap[att.student][day] = att.status;
+    attendanceMap[att.stu][day] = att.status;
   });
 
   // Calculate statistics for each student
   const studentStats = students.map(student => {
     const studentAtt = attendanceMap[student.id] || {};
-    const present = Object.values(studentAtt).filter(s => s === 'present').length;
-    const absent = Object.values(studentAtt).filter(s => s === 'absent').length;
-    const late = Object.values(studentAtt).filter(s => s === 'late').length;
+    const present = Object.values(studentAtt).filter(s => s === 'P').length;
+    const absent = Object.values(studentAtt).filter(s => s === 'A').length;
+    const late = Object.values(studentAtt).filter(s => s === 'L').length;
     const totalMarked = Object.keys(studentAtt).length;
     const percentage = totalMarked > 0 ? ((present / totalMarked) * 100).toFixed(1) : 0;
 
@@ -176,11 +176,11 @@ export default function MonthlyAttendance() {
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow-sm p-4 mb-6 print:hidden">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               <Calendar className="w-4 h-4 inline mr-1" />
-              Month *
+              Month * <span className="text-gray-400 font-normal normal-case">({filters.year})</span>
             </label>
             <select
               value={filters.month}
@@ -192,20 +192,6 @@ export default function MonthlyAttendance() {
                   {new Date(2024, i).toLocaleDateString('en-US', { month: 'long' })}
                 </option>
               ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Year *</label>
-            <select
-              value={filters.year}
-              onChange={(e) => setFilters({ ...filters, year: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              {Array.from({ length: 5 }, (_, i) => {
-                const year = currentDate.getFullYear() - 2 + i;
-                return <option key={year} value={year}>{year}</option>;
-              })}
             </select>
           </div>
 

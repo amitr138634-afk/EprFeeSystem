@@ -57,7 +57,11 @@ export default function StaffNotice() {
   }
 
   const onEdit = (r) => {
-    setForm({ notice_date: r.notice_date, heading: r.heading, department: r.department || '', message: r.message || '' })
+    // department is input-only at create time (fans out to that
+    // department's staff) — it's not stored/editable afterward, since the
+    // row is already tied to a specific staff_id. The select stays
+    // disabled during edit, same as StudentNotice's Class/Section.
+    setForm({ notice_date: r.notice_date, heading: r.heading, department: r.department_display || '', message: r.message || '' })
     setFile(null); setEditingId(r.id)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -96,7 +100,7 @@ export default function StaffNotice() {
             </div>
             <div>
               <label className="form-label">Department</label>
-              <select className="form-select" value={form.department} onChange={e => setForm(f => ({ ...f, department: e.target.value }))}>
+              <select className="form-select" value={form.department} onChange={e => setForm(f => ({ ...f, department: e.target.value }))} disabled={!!editingId}>
                 <option value="">All Departments</option>
                 {depts.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
               </select>
@@ -121,7 +125,7 @@ export default function StaffNotice() {
       <div className="card p-4 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[200px]">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input className="form-input pl-9" placeholder="Search heading, department, message..." value={search} onChange={e => setSearch(e.target.value)} />
+          <input className="form-input pl-9" placeholder="Search heading, message..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
         <select className="form-select max-w-[200px]" value={filterDept} onChange={e => setFilterDept(e.target.value)}>
           <option value="">All Departments</option>
@@ -132,16 +136,17 @@ export default function StaffNotice() {
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th>Date</th><th>Notice Heading</th><th>Department</th><th>Message</th><th>Attachment</th><th className="text-center">Actions</th></tr>
+            <tr><th>Date</th><th>Notice Heading</th><th>Department</th><th>Sender</th><th>Message</th><th>Attachment</th><th className="text-center">Actions</th></tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={6} className="text-center py-8 text-gray-400">Loading...</td></tr>}
-            {!isLoading && rows.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-gray-400">No notices found.</td></tr>}
+            {isLoading && <tr><td colSpan={7} className="text-center py-8 text-gray-400">Loading...</td></tr>}
+            {!isLoading && rows.length === 0 && <tr><td colSpan={7} className="text-center py-8 text-gray-400">No notices found.</td></tr>}
             {rows.map(r => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap">{fmtDate(r.notice_date)}</td>
                 <td className="font-medium max-w-[240px] truncate" title={r.heading}>{r.heading}</td>
-                <td>{r.department || 'All'}</td>
+                <td>{r.department_display || 'All'}</td>
+                <td>{r.sender_name || '—'}</td>
                 <td className="max-w-[260px] truncate" title={r.message}>{r.message || '—'}</td>
                 <td>
                   {r.attachment_url

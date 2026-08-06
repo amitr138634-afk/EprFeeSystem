@@ -13,7 +13,7 @@ export default function CreateHomework() {
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [rows, setRows] = useState([])          // [{ name, description, link, file }]
+  const [rows, setRows] = useState([])          // [{ id (subject_id), name, description, link, file }]
   const [students, setStudents] = useState([])  // [{ id, student_name, admission_no }]
   const [selected, setSelected] = useState(new Set())
 
@@ -26,13 +26,13 @@ export default function CreateHomework() {
 
   // Existing homework for the selected class/section/date — manage (edit/delete) here.
   const { data: existing = [], refetch: refetchExisting } = useQuery({
-    queryKey: ['hw-existing', filters.date, filters.className, filters.sectionName],
+    queryKey: ['hw-existing', filters.date, filters.classId, filters.sectionId],
     queryFn: () => academicsApi.homeworkList({
       date: filters.date || undefined,
-      class_name: filters.className || undefined,
-      section_name: filters.sectionName || undefined,
+      class_id: filters.classId || undefined,
+      section_id: filters.sectionId || undefined,
     }).then(listOf),
-    enabled: !!filters.className,
+    enabled: !!filters.classId,
   })
 
   const [editing, setEditing] = useState(null)
@@ -53,7 +53,7 @@ export default function CreateHomework() {
     } catch (e) { toast.error(e.response?.data?.detail || 'Failed to update') } finally { setSavingEdit(false) }
   }
   const onDelete = async (hw) => {
-    if (!window.confirm(`Delete homework for ${hw.subject} (${fmtDate(hw.homework_date)})?`)) return
+    if (!window.confirm(`Delete homework for ${hw.subject_display} (${fmtDate(hw.homework_date)})?`)) return
     try { await academicsApi.deleteHomework(hw.id); toast.success('Deleted'); refetchExisting() }
     catch { toast.error('Failed to delete') }
   }
@@ -79,7 +79,7 @@ export default function CreateHomework() {
       ])
       const subs = listOf(subjRes)
       const stus = listOf(stuRes)
-      setRows(subs.map(s => ({ name: s.name, description: '', link: '', file: null })))
+      setRows(subs.map(s => ({ id: s.id, name: s.name, description: '', link: '', file: null })))
       setStudents(stus)
       setSelected(new Set(stus.map(s => s.id)))  // default: all selected
       setLoaded(true)
@@ -112,7 +112,7 @@ export default function CreateHomework() {
       .map(s => ({ id: s.id, student_name: s.student_name, admission_no: s.admission_no }))
     fd.append('student_ids', JSON.stringify(chosen))
     // subjects (index-aligned with file_<i>)
-    fd.append('subjects', JSON.stringify(rows.map(r => ({ subject: r.name, description: r.description, link: r.link }))))
+    fd.append('subjects', JSON.stringify(rows.map(r => ({ subject_id: r.id, description: r.description, link: r.link }))))
     rows.forEach((r, i) => { if (r.file) fd.append(`file_${i}`, r.file) })
 
     setSaving(true)
@@ -252,7 +252,7 @@ export default function CreateHomework() {
               {existing.length === 0 && <tr><td colSpan={6} className="text-center py-6 text-gray-400">No homework for this selection.</td></tr>}
               {existing.map(hw => (
                 <tr key={hw.id}>
-                  <td className="font-medium">{hw.subject}</td>
+                  <td className="font-medium">{hw.subject_display}</td>
                   <td className="max-w-[240px] truncate" title={hw.description}>{hw.description || '—'}</td>
                   <td>{hw.file_url ? <a href={hw.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-green-700 hover:underline text-xs"><Paperclip size={13} /> View</a> : <span className="text-gray-300">—</span>}</td>
                   <td>{hw.link ? <a href={hw.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:underline text-xs"><Link2 size={13} /> Open</a> : <span className="text-gray-300">—</span>}</td>
@@ -275,7 +275,7 @@ export default function CreateHomework() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditing(null)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h3 className="text-base font-bold text-gray-900">Edit Homework — {editing.subject}</h3>
+              <h3 className="text-base font-bold text-gray-900">Edit Homework — {editing.subject_display}</h3>
               <button onClick={() => setEditing(null)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400"><X size={18} /></button>
             </div>
             <div className="px-6 py-5 space-y-4">

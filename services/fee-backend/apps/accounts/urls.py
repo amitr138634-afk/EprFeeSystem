@@ -5,6 +5,8 @@ from . import views
 urlpatterns = [
     path('login/', views.LoginView.as_view(), name='login'),
     path('logout/', views.LogoutView.as_view(), name='logout'),
+    path('student-login/', views.StudentLoginView.as_view(), name='student-login'),
+    path('student/me/', views.StudentProfileView.as_view(), name='student-profile'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
     path('profile/', views.ProfileView.as_view(), name='profile'),
     path('menus/', views.EffectiveMenusView.as_view(), name='effective-menus'),

@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Student App",
+    "slug": "student-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#16a34a"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.shyam.studentapp"
+    },
+    "extra": {
+      "//": "Two backends: fee-backend (Student login/profile) and admin-backend (academics — notices, homework, marks... as they get built). Android emulator reaches host via 10.0.2.2; iOS sim uses localhost; a real device needs your machine's LAN IP.",
+      "apiBaseUrl": "http://10.0.2.2:8001/api",
+      "adminApiBaseUrl": "http://10.0.2.2:8000/api"
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}

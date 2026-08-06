@@ -223,6 +223,10 @@ class FeeReceiptItem(models.Model):
 
 
 class AdditionalFee(models.Model):
+    """The 'Additional Head' master — a shared catalog of extra fee head
+    names (Lab Fee, Activity Fee, Library Fee, ...) with a default amount.
+    Also the name-suggestion source for Define Head (FeeHead.head1..head20)
+    so the same head name isn't typed twice in two places."""
     name = models.CharField(max_length=100)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     session_year = models.CharField(max_length=10)
@@ -231,6 +235,100 @@ class AdditionalFee(models.Model):
 
     class Meta:
         db_table = 'additional_fees'
+
+
+class StudentAdditionalHead(models.Model):
+    """An Additional Head (from the AdditionalFee master) assigned to one
+    student for a specific month — one row per (student, head, month).
+    `amount` is snapshotted from the master at assignment time so later
+    price changes on the master don't retroactively rewrite history.
+    Tracked/displayed on the student profile; not yet wired into Pay Fee
+    collection (StudentFeeDetail/FeePaid), which is the regular class-driven
+    billing engine keyed by positional head_number 1-20 — these are a
+    separate, ad-hoc addition on top of that."""
+    MONTH_CHOICES = [
+        ('apr', 'April'), ('may', 'May'), ('jun', 'June'), ('jul', 'July'),
+        ('aug', 'August'), ('sep', 'September'), ('oct', 'October'),
+        ('nov', 'November'), ('dec', 'December'), ('jan', 'January'),
+        ('feb', 'February'), ('mar', 'March'),
+    ]
+
+    stu_id = models.IntegerField(db_index=True)
+    additional_head = models.ForeignKey(AdditionalFee, on_delete=models.CASCADE, related_name='assignments')
+    month = models.CharField(max_length=3, choices=MONTH_CHOICES)
+    session = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    assigned_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'student_additional_heads'
+        unique_together = ['stu_id', 'additional_head', 'month', 'session']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Student {self.stu_id} - {self.additional_head_id} - {self.month}'
+
+
+class AdmitCard(models.Model):
+    """One row per student each time the Admit Card wizard's Generate button
+    is used — persists what was generated so it can be looked up later (e.g.
+    shown to the student/teacher) instead of only living in the browser's
+    sessionStorage for the print view.
+    stu_id references students.id — plain int, not a FK, same convention as
+    FeePaid/StudentFeeDetail/StudentAdditionalHead (Student lives in the
+    masters app on the same tenant DB, not a Django relation across apps)."""
+    stu_id = models.IntegerField(db_index=True)
+    admission_no = models.CharField(max_length=20, blank=True)
+    student_name = models.CharField(max_length=200, blank=True)
+    class_name = models.CharField(max_length=50, blank=True)
+    section = models.CharField(max_length=10, blank=True)
+    session = models.CharField(max_length=20, blank=True)
+    test_name = models.CharField(max_length=100, blank=True)
+    datesheet = models.JSONField(default=list, blank=True)  # [{subject, exam_date, syllabus}]
+    generated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'admit_cards'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Admit Card - Student {self.stu_id} - {self.test_name}'
+
+
+class IDCard(models.Model):
+    """One row per student marking that an ID card has been generated for
+    them — created/refreshed when staff use the ID Card wizard's Print
+    button (was previously sessionStorage-only, never persisted; see
+    IDCardGenerateView). One card per (student, session): re-generating
+    just refreshes created_at rather than piling up duplicate rows, since
+    unlike AdmitCard there's no per-test dimension here.
+
+    Deliberately stores only identity/lookup fields — photo, DOB, blood
+    group, parent contact, transport route are all read live from
+    Student/StudentTransport at display time (see MyIDCardsView), so this
+    table never goes stale if that data is edited later.
+
+    stu_id references students.id — plain int, not a FK, same convention as
+    AdmitCard/FeePaid/StudentFeeDetail."""
+    stu_id = models.IntegerField(db_index=True)
+    admission_no = models.CharField(max_length=20, blank=True)
+    student_name = models.CharField(max_length=200, blank=True)
+    class_name = models.CharField(max_length=50, blank=True)
+    section = models.CharField(max_length=10, blank=True)
+    session = models.CharField(max_length=20, blank=True)
+    generated_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'id_cards'
+        unique_together = ['stu_id', 'session']
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'ID Card - Student {self.stu_id} - {self.session}'
 
 
 class DepositFee(models.Model):
@@ -301,16 +399,39 @@ class UniformItem(models.Model):
 
 
 class UniformSale(models.Model):
+    PAYMENT_MODE_CHOICES = [
+        ('cash', 'Cash'), ('upi', 'UPI'), ('card', 'Card'), ('bank_transfer', 'Bank Transfer'),
+    ]
+    DISCOUNT_TYPE_CHOICES = [('amount', 'Amount'), ('percent', 'Percent')]
+    STATUS_CHOICES = [('completed', 'Completed'), ('cancelled', 'Cancelled')]
+
     student_id = models.IntegerField()
     student_name = models.CharField(max_length=200)
+    admission_no = models.CharField(max_length=20, blank=True)
+    class_name = models.CharField(max_length=50, blank=True)
+    section = models.CharField(max_length=20, blank=True)
     sale_date = models.DateField(default=timezone.now)
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    payment_mode = models.CharField(max_length=10, default='cash')
+
+    sub_total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_type = models.CharField(max_length=10, choices=DISCOUNT_TYPE_CHOICES, default='amount')
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    gst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    total_amount = models.DecimalField(max_digits=10, decimal_places=2)  # grand total (payable)
+    paid_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    due_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    payment_mode = models.CharField(max_length=20, choices=PAYMENT_MODE_CHOICES, default='cash')
     receipt_no = models.CharField(max_length=20, unique=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='completed')
+    remarks = models.CharField(max_length=255, blank=True)
     collected_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'uniform_sales'
+        ordering = ['-created_at']
 
 
 class UniformSaleItem(models.Model):
@@ -319,9 +440,38 @@ class UniformSaleItem(models.Model):
     quantity = models.IntegerField(default=1)
     unit_price = models.DecimalField(max_digits=8, decimal_places=2)
     total_price = models.DecimalField(max_digits=8, decimal_places=2)
+    returned_qty = models.IntegerField(default=0)  # how much of `quantity` has already been returned
 
     class Meta:
         db_table = 'uniform_sale_items'
+
+
+class UniformReturn(models.Model):
+    """A return/refund against a previous UniformSale — full or partial
+    (per line-item), tracked separately from the sale so the original
+    invoice stays an immutable record. Stock is added back on creation."""
+    sale = models.ForeignKey(UniformSale, on_delete=models.CASCADE, related_name='returns')
+    return_date = models.DateField(default=timezone.now)
+    receipt_no = models.CharField(max_length=20, unique=True)
+    refund_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    reason = models.CharField(max_length=255, blank=True)
+    processed_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'uniform_returns'
+        ordering = ['-created_at']
+
+
+class UniformReturnItem(models.Model):
+    uniform_return = models.ForeignKey(UniformReturn, on_delete=models.CASCADE, related_name='items')
+    sale_item = models.ForeignKey(UniformSaleItem, on_delete=models.CASCADE, related_name='return_items')
+    quantity = models.IntegerField(default=1)
+    unit_price = models.DecimalField(max_digits=8, decimal_places=2)
+    refund_amount = models.DecimalField(max_digits=8, decimal_places=2)
+
+    class Meta:
+        db_table = 'uniform_return_items'
 
 
 class AdmissionQuery(models.Model):
@@ -944,6 +1094,16 @@ class StaffProxy(models.Model):
     department = models.ForeignKey(StaffDepartment, on_delete=models.DO_NOTHING, null=True)
     designation = models.ForeignKey(StaffDesignation, on_delete=models.DO_NOTHING, null=True)
     joining_date = models.DateField()
+    # Class Teacher assignment (admin-backend's Staff.class_assigned/
+    # section_assigned) — same shared `staff` table, just not previously
+    # mirrored here. Drives the Teacher App's Defaulter List: which class +
+    # section a teacher may see is derived from these, never client-supplied.
+    class_assigned = models.ForeignKey('masters.ClassMaster', on_delete=models.DO_NOTHING, null=True, db_column='class_assigned_id')
+    section_assigned = models.ForeignKey('masters.ClassSectionMaster', on_delete=models.DO_NOTHING, null=True, db_column='section_assigned_id')
+    # Same upload_to as admin-backend's Staff.photo — same shared MEDIA_ROOT,
+    # so .url resolves the same way Student.photo already does elsewhere in
+    # this file (MyIDCardsView etc.). Used by the Student App's Teachers menu.
+    photo = models.ImageField(upload_to='staff_photos/', null=True, blank=True)
 
     class Meta:
         managed = False
@@ -977,6 +1137,120 @@ class StaffSalaryDetailProxy(models.Model):
 
     def __str__(self):
         return f'Salary — staff_id={self.staff_id}'
+
+
+class StaffSalaryMonthly(models.Model):
+    """A generated, editable payroll run — one row per (staff, month,
+    session). Created by Generate Salary as a SNAPSHOT of that staff's
+    StaffSalaryDetailProxy structure at generation time (same "snapshot,
+    don't retroactively rewrite" pattern as StudentAdditionalHead.amount —
+    later changes to the structure master don't alter already-generated
+    months). Editable per employee until finalized; `is_finalized` is set in
+    bulk for every row of a (month, session) by Finalize Salary, after which
+    editing/regeneration for that month is blocked entirely (enforced in the
+    view, not here)."""
+    MONTH_CHOICES = [
+        ('apr', 'April'), ('may', 'May'), ('jun', 'June'), ('jul', 'July'),
+        ('aug', 'August'), ('sep', 'September'), ('oct', 'October'),
+        ('nov', 'November'), ('dec', 'December'), ('jan', 'January'),
+        ('feb', 'February'), ('mar', 'March'),
+    ]
+
+    staff_id = models.IntegerField(db_index=True)
+    employee_id = models.CharField(max_length=20, blank=True)
+    full_name = models.CharField(max_length=200, blank=True)
+    department = models.CharField(max_length=100, blank=True)
+    designation = models.CharField(max_length=100, blank=True)
+
+    month = models.CharField(max_length=3, choices=MONTH_CHOICES)
+    session = models.CharField(max_length=20)
+
+    basic = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    hra = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    ta = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    da = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    actual_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    pf = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    esi = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tds = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    other_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_salary = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    bank_name = models.CharField(max_length=100, blank=True)
+    account_no = models.CharField(max_length=20, blank=True)
+    ifsc_code = models.CharField(max_length=15, blank=True)
+
+    is_finalized = models.BooleanField(default=False)
+    generated_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'staff_salary_monthly'
+        unique_together = ['staff_id', 'month', 'session']
+        ordering = ['full_name']
+
+    def __str__(self):
+        return f'{self.full_name} — {self.month}/{self.session}'
+
+
+# ---------------------------------------------------------------------------
+# Unmanaged mirrors of admin-backend academics tables (same tenant DB).
+# ClassMaster/ClassSectionMaster are NOT mirrored — fee-backend already owns
+# those tables for real (apps.masters.models), so TestScheduleProxy FKs
+# straight to them.
+# ---------------------------------------------------------------------------
+
+class TestMasterProxy(models.Model):
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=20, blank=True)
+    display_order = models.IntegerField(default=0)
+    session = models.CharField(max_length=10)
+
+    class Meta:
+        managed = False
+        db_table = 'tests'
+        ordering = ['display_order', 'id']
+
+    def __str__(self):
+        return self.name
+
+
+class TestScheduleProxy(models.Model):
+    test = models.ForeignKey(TestMasterProxy, on_delete=models.DO_NOTHING, related_name='schedules')
+    class_ref = models.ForeignKey('masters.ClassMaster', on_delete=models.DO_NOTHING)
+    section = models.ForeignKey('masters.ClassSectionMaster', on_delete=models.DO_NOTHING)
+    session = models.CharField(max_length=10)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'test_schedules'
+
+    def __str__(self):
+        return f'{self.test_id} -> section {self.section_id} ({self.session})'
+
+
+class DateSheetProxy(models.Model):
+    """Unmanaged mirror of admin-backend's `date_sheets` table (Date Sheet
+    master). Rows are matched by plain text (class_name/section_name/test),
+    NOT foreign keys — same convention as the source table in admin-backend,
+    since it stores denormalized display strings rather than FK ids.
+    section_name blank means the exam date applies to every section."""
+    exam_date = models.DateField()
+    class_name = models.CharField(max_length=50)
+    section_name = models.CharField(max_length=50, blank=True)
+    subject = models.CharField(max_length=100)
+    test = models.CharField(max_length=100)
+    syllabus = models.TextField(blank=True)
+    session = models.CharField(max_length=20, blank=True, default='')
+
+    class Meta:
+        managed = False
+        db_table = 'date_sheets'
+        ordering = ['exam_date', 'id']
+
+    def __str__(self):
+        return f'{self.subject} - {self.exam_date}'
 
 
 class DiscountApprovalRequest(models.Model):

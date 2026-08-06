@@ -2,13 +2,15 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.db.models import Q
-from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate, HalfDayRecord
+from django.utils import timezone
+from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate, HalfDayRecord, HalfDayRequest
 from .serializers import (
     VisitorSerializer, ShortLeaveSerializer, FeedbackSerializer,
     AuthorisedPersonSerializer, HRMLetterSerializer, HRMCandidateSerializer,
-    HalfDayRecordSerializer,
+    HalfDayRecordSerializer, HalfDayRequestSerializer,
 )
 from utils.permissions import IsSchoolStaff, IsSchoolAdmin
+from utils.student_auth import IsStudent
 
 
 class VisitorListCreateView(generics.ListCreateAPIView):
@@ -210,6 +212,167 @@ class HalfDayRecordDetailView(generics.RetrieveUpdateDestroyAPIView):
             record_id=instance.id, record_name=instance.student_name,
         )
         instance.delete()
+
+
+class MyHalfDayRequestsView(APIView):
+    """Student App: submit a Half Day request and view your own request
+    history. student_id/admission_no/student_name/class_name/section_name
+    are always taken from the authenticated student's own record — never
+    from the request body — so a student can only ever request/see their
+    own requests. Approving/rejecting is staff-only, via
+    HalfDayRequestApproveView below."""
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        qs = HalfDayRequest.objects.filter(student_id=request.user.student_id)
+        return Response(HalfDayRequestSerializer(qs, many=True).data)
+
+    def post(self, request):
+        from apps.masters.models import Student
+        from apps.fees.views import resolve_student_class_section
+
+        request_date = request.data.get('request_date')
+        reason = (request.data.get('reason') or '').strip()
+        taken_by = request.data.get('taken_by') or 'father'
+        person_name = (request.data.get('person_name') or '').strip()
+        mobile = (request.data.get('mobile') or '').strip()
+        relation = (request.data.get('relation') or '').strip()
+        leave_time = request.data.get('leave_time') or None
+        if not (request_date and reason):
+            return Response({'detail': 'request_date and reason are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if taken_by not in dict(HalfDayRequest.TAKEN_BY_CHOICES):
+            return Response({'detail': 'Invalid taken_by.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not person_name or not mobile:
+            return Response({'detail': 'person_name and mobile are required — who will pick you up?'}, status=status.HTTP_400_BAD_REQUEST)
+
+        student = Student.objects.filter(id=request.user.student_id).first()
+        if student is None:
+            return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
+        class_name, section_name = resolve_student_class_section(student)
+
+        instance = HalfDayRequest.objects.create(
+            student_id=student.id, admission_no=student.admission_no, student_name=student.student_name,
+            class_name=class_name, section_name=section_name,
+            request_date=request_date, leave_time=leave_time,
+            taken_by=taken_by, person_name=person_name, mobile=mobile, relation=relation,
+            reason=reason,
+        )
+
+        from utils.activity import log_activity
+        log_activity(
+            request, action='create', module='Frontdesk', sub_module='Half Day Request',
+            description=f"{student.student_name} requested a half day on {request_date}",
+            record_id=instance.id, record_name=student.student_name,
+        )
+        return Response(HalfDayRequestSerializer(instance).data, status=status.HTTP_201_CREATED)
+
+
+class HalfDayRequestListView(generics.ListAPIView):
+    """Fee Panel: Half Day requests submitted from the Student App — staff
+    review these here (approve/reject via HalfDayRequestApproveView),
+    separate from the front desk's Half Day gate log above."""
+    serializer_class = HalfDayRequestSerializer
+    permission_classes = [IsSchoolStaff]
+
+    def get_queryset(self):
+        qs = HalfDayRequest.objects.all()
+        params = self.request.query_params
+        if params.get('status'):
+            qs = qs.filter(status=params['status'])
+        if params.get('date'):
+            qs = qs.filter(request_date=params['date'])
+        if params.get('search'):
+            q = params['search']
+            qs = qs.filter(Q(student_name__icontains=q) | Q(class_name__icontains=q))
+        return qs
+
+
+class HalfDayRequestApproveView(APIView):
+    """Approve/reject a student's Half Day request — same action shape as
+    ShortLeaveApproveView. Approving does NOT auto-create a HalfDayRecord:
+    the actual pickup (who, when, photo) is still logged separately by
+    front desk staff at the gate, via Add Half Day, once the day comes."""
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request, pk):
+        try:
+            req = HalfDayRequest.objects.get(pk=pk)
+        except HalfDayRequest.DoesNotExist:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        action = request.data.get('action')
+        if action not in ('approve', 'reject'):
+            return Response({'detail': 'Invalid action.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        req.status = 'approved' if action == 'approve' else 'rejected'
+        req.reviewed_by_name = request.user.full_name
+        req.review_remarks = request.data.get('remarks', '')
+        req.reviewed_at = timezone.now()
+        req.save()
+
+        from utils.activity import log_activity
+        log_activity(
+            request, action='update', module='Frontdesk', sub_module='Half Day Request',
+            description=f"Half day request for {req.student_name} ({req.request_date}) {req.status}",
+            record_id=req.id, record_name=req.student_name,
+        )
+        return Response(HalfDayRequestSerializer(req).data)
+
+
+class StudentHalfDayHistoryView(APIView):
+    """Student App: a student's complete Half Day history, merged from BOTH
+    sources so it doesn't matter which side an entry came from — the student
+    always sees it here:
+      - HalfDayRequest  ('self')  — requests the student submitted themselves
+      - HalfDayRecord   ('staff') — gate-pickup entries front desk staff
+        logged directly via the Fee Panel's Add Half Day (no request needed)
+    Read-only; normalized into one shape so the app can render one list."""
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        from apps.masters.models import SchoolMaster
+
+        student_id = request.user.student_id
+
+        rows = []
+        for r in HalfDayRequest.objects.filter(student_id=student_id):
+            rows.append({
+                'id': f'request-{r.id}', 'source': 'self',
+                'admission_no': r.admission_no, 'student_name': r.student_name,
+                'class_name': r.class_name, 'section_name': r.section_name,
+                'date': r.request_date, 'time': r.leave_time,
+                'taken_by': r.taken_by, 'person_name': r.person_name, 'mobile': r.mobile, 'relation': r.relation,
+                'reason': r.reason, 'remarks': '',
+                'status': r.status, 'return_status': None,
+                'reviewed_by_name': r.reviewed_by_name, 'review_remarks': r.review_remarks,
+                'created_at': r.created_at,
+            })
+        for r in HalfDayRecord.objects.filter(student_id=student_id):
+            rows.append({
+                'id': f'record-{r.id}', 'source': 'staff',
+                'admission_no': r.admission_no, 'student_name': r.student_name,
+                'class_name': r.class_name, 'section_name': r.section_name,
+                'date': r.leave_date, 'time': r.leave_time,
+                'taken_by': r.taken_by, 'person_name': r.person_name, 'mobile': r.mobile, 'relation': r.relation,
+                'reason': r.reason, 'remarks': r.remarks,
+                'status': None, 'return_status': r.return_status,
+                'reviewed_by_name': '', 'review_remarks': '',
+                'created_at': r.created_at,
+            })
+
+        rows.sort(key=lambda x: (x['date'], x['created_at']), reverse=True)
+
+        request_scheme = request.build_absolute_uri('/')[:-1]
+        school = SchoolMaster.objects.filter(id=1).first()
+        school_data = None
+        if school:
+            school_data = {
+                'name': school.school_name,
+                'address': school.address,
+                'logo': (request_scheme + school.logo.url) if school.logo else None,
+            }
+
+        return Response({'rows': rows, 'school': school_data})
 
 
 class EnquiryDashboardView(APIView):

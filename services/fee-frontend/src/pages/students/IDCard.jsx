@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { Contact, CheckSquare, Square, Printer, User } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
@@ -13,6 +14,7 @@ export default function IDCard() {
   const [className, setClassName] = useState('')
   const [section, setSection] = useState('')
   const [selected, setSelected] = useState(new Set())
+  const [generating, setGenerating] = useState(false)
 
   const { data: classes = [] } = useQuery({
     queryKey: ['classes-id-card'],
@@ -38,7 +40,17 @@ export default function IDCard() {
   const allSelected = students.length > 0 && students.every(s => selected.has(s.id))
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(students.map(s => s.id)))
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    const selectedStudents = students.filter(s => selected.has(s.id))
+    setGenerating(true)
+    try {
+      await feeApi.idCardGenerate({ student_ids: selectedStudents.map(s => s.id) })
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to save ID card record — printing anyway')
+    } finally {
+      setGenerating(false)
+    }
+
     sessionStorage.setItem('idcard-students', JSON.stringify(students))
     navigate(`/students/id-card/print?ids=${[...selected].join(',')}`)
   }
@@ -120,8 +132,8 @@ export default function IDCard() {
 
           {students.length > 0 && (
             <div className="flex justify-end">
-              <button onClick={handlePrint} disabled={selected.size === 0} className="btn-primary btn-lg">
-                <Printer size={18} /> Print ID Card{selected.size > 1 ? 's' : ''} ({selected.size})
+              <button onClick={handlePrint} disabled={selected.size === 0 || generating} className="btn-primary btn-lg">
+                <Printer size={18} /> {generating ? 'Saving...' : `Print ID Card${selected.size > 1 ? 's' : ''} (${selected.size})`}
               </button>
             </div>
           )}

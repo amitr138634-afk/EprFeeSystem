@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Save, BookOpen, ArrowRight, ArrowLeft, Award } from 'lucide-react'
+import { Plus, BookOpen, ArrowRight, ArrowLeft, Award, CalendarCheck, Loader2, Check, X as XIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentsApi } from '../../services/api'
 
@@ -18,6 +18,8 @@ export default function AssignSubjects() {
   const [sectionId, setSectionId] = useState('')
   // { [subject_id]: { mode, is_co, cells: { [test_id]: maxMarksString } } }
   const [grid, setGrid] = useState({})
+  // { [subject_id]: 'saving' | 'saved' | 'error' }
+  const [rowStatus, setRowStatus] = useState({})
 
   const { data: classes = [] } = useQuery({
     queryKey: ['classMasters'],
@@ -62,35 +64,65 @@ export default function AssignSubjects() {
     setGrid(next)
   }, [data])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setMode = (id, mode) =>
+  // Saves just ONE subject's row — the backend upserts per-row and never
+  // touches subjects/cells absent from the payload, so a single-row (or
+  // even single-cell) POST is safe and never clobbers the rest of the grid.
+  const saveRowMutation = useMutation({
+    mutationFn: ({ subjectId, isCo, mode, cells }) => academicsApi.saveAssignSubjectTest({
+      class_id: classId,
+      section_id: sectionId,
+      rows: [{
+        subject_id: subjectId,
+        is_co_scholastic: isCo,
+        evaluation_mode: isCo ? 'direct' : mode,
+        cells,
+      }],
+    }),
+    onMutate: ({ subjectId }) => setRowStatus(prev => ({ ...prev, [subjectId]: 'saving' })),
+    onSuccess: (r, { subjectId }) => {
+      setRowStatus(prev => ({ ...prev, [subjectId]: 'saved' }))
+      if (r.data?.count === 0) toast.error('Nothing was saved — check the values.')
+    },
+    onError: (err, { subjectId }) => {
+      setRowStatus(prev => ({ ...prev, [subjectId]: 'error' }))
+      toast.error(err.response?.data?.detail || 'Failed to save')
+    },
+  })
+
+  const setMode = (id, mode) => {
     setGrid(prev => ({ ...prev, [id]: { ...prev[id], mode } }))
+    saveRowMutation.mutate({ subjectId: id, isCo: false, mode, cells: [] })
+  }
 
   const setCell = (id, testId, value) =>
     setGrid(prev => ({ ...prev, [id]: { ...prev[id], cells: { ...prev[id].cells, [testId]: value } } }))
 
-  const moveToCo = (id) =>
+  const saveCell = (id, testId) => {
+    const row = grid[id] || { mode: 'marks', cells: {} }
+    const value = row.cells[testId]
+    saveRowMutation.mutate({
+      subjectId: id, isCo: false, mode: row.mode,
+      cells: [{ test_id: testId, max_marks: value === '' ? null : value }],
+    })
+  }
+
+  const moveToCo = (id) => {
     setGrid(prev => ({ ...prev, [id]: { ...prev[id], is_co: true, cells: Object.fromEntries(tests.map(t => [t.id, ''])) } }))
+    saveRowMutation.mutate({ subjectId: id, isCo: true, mode: 'direct', cells: [] })
+  }
 
-  const moveToScholastic = (id) =>
+  const moveToScholastic = (id) => {
     setGrid(prev => ({ ...prev, [id]: { ...prev[id], is_co: false, mode: 'marks' } }))
+    saveRowMutation.mutate({ subjectId: id, isCo: false, mode: 'marks', cells: [] })
+  }
 
-  const saveMutation = useMutation({
-    mutationFn: () => academicsApi.saveAssignSubjectTest({
-      class_id: classId,
-      section_id: sectionId,
-      rows: subjects.map(s => {
-        const row = grid[s.id] || { mode: 'marks', is_co: false, cells: {} }
-        return {
-          subject_id: s.id,
-          is_co_scholastic: row.is_co,
-          evaluation_mode: row.is_co ? 'direct' : row.mode,
-          cells: row.is_co ? [] : tests.map(t => ({ test_id: t.id, max_marks: row.cells[t.id] === '' ? null : row.cells[t.id] })),
-        }
-      }),
-    }),
-    onSuccess: (r) => toast.success(r.data?.detail || 'Saved!'),
-    onError: () => toast.error('Failed to save'),
-  })
+  const StatusIcon = ({ id }) => {
+    const st = rowStatus[id]
+    if (st === 'saving') return <Loader2 size={12} className="animate-spin text-gray-400" />
+    if (st === 'saved') return <Check size={12} className="text-green-500" />
+    if (st === 'error') return <XIcon size={12} className="text-red-500" />
+    return null
+  }
 
   const loading = isLoading || isFetching
   const scholastic = subjects.filter(s => !grid[s.id]?.is_co)
@@ -106,6 +138,7 @@ export default function AssignSubjects() {
         <div className="flex gap-2">
           <button onClick={() => navigate('/masters/subjects')} className="btn-secondary flex items-center gap-2"><Plus size={15} /> Add Subject</button>
           <button onClick={() => navigate('/cce/test-master')} className="btn-secondary flex items-center gap-2"><Plus size={15} /> Add Test</button>
+          <button onClick={() => navigate('/cce/test-schedule')} className="btn-primary flex items-center gap-2"><CalendarCheck size={15} /> Test Schedule</button>
         </div>
       </div>
 
@@ -178,15 +211,18 @@ export default function AssignSubjects() {
                           <tr key={s.id} className="border-b border-gray-100 hover:bg-gray-50">
                             <td className="px-3 py-2.5 font-medium text-gray-800 sticky left-0 bg-white z-10">{s.name}</td>
                             <td className="px-3 py-2.5">
-                              <select
-                                value={row.mode}
-                                onChange={e => setMode(s.id, e.target.value)}
-                                className="form-input py-1 text-xs w-44"
-                              >
-                                {SCHOLASTIC_MODES.map(m => (
-                                  <option key={m.value} value={m.value}>{m.label}</option>
-                                ))}
-                              </select>
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={row.mode}
+                                  onChange={e => setMode(s.id, e.target.value)}
+                                  className="form-input py-1 text-xs w-44"
+                                >
+                                  {SCHOLASTIC_MODES.map(m => (
+                                    <option key={m.value} value={m.value}>{m.label}</option>
+                                  ))}
+                                </select>
+                                <StatusIcon id={s.id} />
+                              </div>
                             </td>
                             <td className="px-3 py-2.5 text-center">
                               <button onClick={() => moveToCo(s.id)} className="inline-flex items-center gap-1 text-xs text-orange-600 hover:text-orange-700 font-medium">
@@ -199,6 +235,7 @@ export default function AssignSubjects() {
                                   type="number" min={0} step="0.01"
                                   value={row.cells[t.id] ?? ''}
                                   onChange={e => setCell(s.id, t.id, e.target.value)}
+                                  onBlur={() => saveCell(s.id, t.id)}
                                   placeholder="Max"
                                   className="form-input py-1 text-xs w-20 text-center"
                                 />
@@ -263,10 +300,8 @@ export default function AssignSubjects() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button onClick={() => saveMutation.mutate()} disabled={saveMutation.isLoading || subjects.length === 0} className="btn-primary flex items-center gap-2">
-              <Save size={15} /> {saveMutation.isLoading ? 'Saving...' : 'Save'}
-            </button>
             <span className="text-xs text-gray-400">
+              Mode and max marks save automatically as you change them — no separate Save button needed.
               Co-scholastic grades come from Grade Master (Direct Grade) during Marks Feeding. Master activities only appear here once assigned to this class-section in Co-Scholastic Subject Master.
             </span>
           </div>

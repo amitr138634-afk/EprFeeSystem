@@ -10,6 +10,7 @@ from .serializers import (
 )
 from utils.permissions import IsSchoolAdmin, IsSchoolStaff
 from utils.session import SessionScopedMixin, current_session_year
+from .utils import resolve_student_class_section
 
 
 # ClassMaster views (from fee-backend tables)
@@ -49,8 +50,20 @@ class StudentListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
             qs = super().get_queryset()
             params = self.request.query_params
 
+            # Student.class_name stores the ClassMaster id as text (not the
+            # class display name) — see apps/students/models.py. class_id is
+            # that id directly; class_name here is the display text (e.g.
+            # 'V') some callers (the attendance pages) send instead and must
+            # be resolved to the id first. Previously only class_id was
+            # handled, and Student has no class_id field at all — so
+            # class_name-based calls silently matched nothing and this
+            # filter was a complete no-op for them (returned every active
+            # student in the school regardless of class/section selected).
             if params.get('class_id'):
-                qs = qs.filter(class_id=params['class_id'])
+                qs = qs.filter(class_name=str(params['class_id']))
+            elif params.get('class_name'):
+                class_obj = ClassMaster.objects.filter(class_name=params['class_name']).first()
+                qs = qs.filter(class_name=str(class_obj.id)) if class_obj else qs.none()
             if params.get('status'):
                 qs = qs.filter(status=params['status'])
             if params.get('search'):
@@ -62,7 +75,19 @@ class StudentListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
                     Q(father_mobile__icontains=q)
                 )
 
-            return qs.order_by('-admission_date')
+            qs = qs.order_by('-admission_date')
+
+            # Student.section stores the SectionMaster id (or legacy display
+            # text on older rows) — section here is always the display name
+            # (e.g. 'A'), so resolve per-student rather than comparing the
+            # raw column, same pattern as HomeworkStudentsView /
+            # MarksFeedingGridView / StudentAttendanceListView.
+            section_name = params.get('section')
+            if section_name:
+                matching_ids = [s.id for s in qs if resolve_student_class_section(s)[1] == section_name]
+                qs = qs.filter(id__in=matching_ids)
+
+            return qs
         except Exception as e:
             print(f"ERROR in StudentListCreateView: {str(e)}")
             import traceback

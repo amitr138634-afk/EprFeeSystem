@@ -3,10 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, User, Phone, Mail, Calendar, Hash, BookOpen,
   Wallet, Receipt, CheckCircle2, AlertTriangle, FileEdit, Bus, Percent, Hash as RollIcon,
-  FileText, CreditCard,
+  FileText, CreditCard, Tags, KeyRound,
 } from 'lucide-react'
+import toast from 'react-hot-toast'
 import { feeApi } from '../../services/api'
 import OnlinePaymentModal from '../../components/OnlinePaymentModal'
+import AssignAdditionalHeadModal from '../../components/AssignAdditionalHeadModal'
 
 const MONTH_NAMES = {
   apr: 'Apr', may: 'May', jun: 'Jun', jul: 'Jul', aug: 'Aug', sep: 'Sep',
@@ -20,6 +22,8 @@ export default function StudentProfile() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showOnlinePay, setShowOnlinePay] = useState(false)
+  const [showAdditionalHead, setShowAdditionalHead] = useState(false)
+  const [generatingCreds, setGeneratingCreds] = useState(false)
 
   const fetchProfile = async () => {
     setLoading(true)
@@ -78,14 +82,35 @@ export default function StudentProfile() {
   const paidPct = student.total_due > 0 ? Math.min(100, (student.total_paid / student.total_due) * 100) : 0
   const goTo = (sub) => navigate(`/feemgmt/student-profile/${studentId}/${sub}`)
 
+  const handleGenerateCredentials = async () => {
+    setGeneratingCreds(true)
+    try {
+      const res = await feeApi.generateCredentials(studentId)
+      setStudent(prev => ({ ...prev, username: res.data.username, password: res.data.password }))
+      toast.success('Login credentials generated')
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to generate credentials')
+    } finally {
+      setGeneratingCreds(false)
+    }
+  }
+
   const actions = [
     { label: 'Pay Fee', icon: Wallet, onClick: () => goTo('pay-fee'), disabled: student.total_balance <= 0, primary: true },
     { label: 'Online Payment', icon: CreditCard, onClick: () => setShowOnlinePay(true), disabled: !student.has_fee_structure },
     { label: 'Complete Detail', icon: FileEdit, onClick: () => goTo('complete-detail') },
     { label: 'Apply Transport', icon: Bus, onClick: () => goTo('apply-transport') },
     { label: 'Apply Discount', icon: Percent, onClick: () => goTo('apply-discount'), disabled: !student.has_fee_structure },
+    { label: 'Additional Head', icon: Tags, onClick: () => setShowAdditionalHead(true) },
     { label: 'Certificate Upload', icon: FileText, onClick: () => goTo('certificates') },
-  ]
+    // Hidden once credentials exist — generated once (manually here, or
+    // automatically on the student's first fee payment) and from then on
+    // edited via Complete Detail instead of re-rolled from a button.
+    !student.username && {
+      label: generatingCreds ? 'Generating...' : 'Generate Username/Password',
+      icon: KeyRound, onClick: handleGenerateCredentials, disabled: generatingCreds,
+    },
+  ].filter(Boolean)
 
   return (
     <>
@@ -145,6 +170,14 @@ export default function StudentProfile() {
           {student.father_email && <div className="flex items-center gap-2"><Mail size={14} className="text-gray-400 dark:text-slate-500" /> {student.father_email}</div>}
           {student.date_of_birth && (
             <div className="flex items-center gap-2"><Calendar size={14} className="text-gray-400 dark:text-slate-500" /> DOB: {new Date(student.date_of_birth).toLocaleDateString('en-IN')}</div>
+          )}
+          {student.username && (
+            <div className="flex items-center gap-2">
+              <KeyRound size={14} className="text-gray-400 dark:text-slate-500" />
+              Portal Login: <span className="font-mono font-medium text-gray-800 dark:text-slate-200">{student.username}</span>
+              {' / '}
+              <span className="font-mono font-medium text-gray-800 dark:text-slate-200">{student.password}</span>
+            </div>
           )}
         </div>
       </div>
@@ -287,6 +320,7 @@ export default function StudentProfile() {
     </div>
 
     {showOnlinePay && <OnlinePaymentModal prefilledStudent={student} onClose={() => setShowOnlinePay(false)} />}
+    {showAdditionalHead && <AssignAdditionalHeadModal student={student} onClose={() => setShowAdditionalHead(false)} />}
     </>
   )
 }

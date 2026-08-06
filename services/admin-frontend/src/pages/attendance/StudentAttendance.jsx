@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Users, CheckCircle2, XCircle, Clock, FileText, Save, RotateCcw } from "lucide-react";
 import toast from "react-hot-toast";
@@ -15,7 +15,7 @@ export default function StudentAttendance() {
   });
 
   const [attendance, setAttendance] = useState({});
-  const [selectAll, setSelectAll] = useState('present');
+  const [selectAll, setSelectAll] = useState('P');
 
   // Fetch classes
   const { data: classesResponse, isLoading: loadingClasses, error: classesError } = useQuery({
@@ -85,9 +85,17 @@ export default function StudentAttendance() {
     enabled: !!filters.date && !!filters.classId && !!filters.section,
   });
 
-  const existingAttendance = Array.isArray(existingAttendanceResponse) 
-    ? existingAttendanceResponse 
-    : (existingAttendanceResponse?.data || existingAttendanceResponse?.results || []);
+  // Memoized on the query's actual data (not recomputed into a new array
+  // reference on every render) — otherwise this object identity changes on
+  // every render (including ones triggered by the user picking a status in
+  // the grid below), and since it's a dependency of the effect right below,
+  // that effect re-fires and stomps the user's in-progress edits back to
+  // whatever was last fetched from the server before they could hit Save.
+  const existingAttendance = useMemo(() => (
+    Array.isArray(existingAttendanceResponse)
+      ? existingAttendanceResponse
+      : (existingAttendanceResponse?.data || existingAttendanceResponse?.results || [])
+  ), [existingAttendanceResponse]);
 
   // Initialize attendance state when data loads
   useEffect(() => {
@@ -95,9 +103,9 @@ export default function StudentAttendance() {
     if (students.length > 0) {
       const initial = {};
       students.forEach(student => {
-        const existing = existingAttendance?.find(a => a.student === student.id);
+        const existing = existingAttendance?.find(a => a.stu === student.id);
         initial[student.id] = {
-          status: existing?.status || 'present',
+          status: existing?.status || 'P',
           remarks: existing?.remarks || '',
         };
       });
@@ -147,7 +155,7 @@ export default function StudentAttendance() {
     }
 
     const attendanceList = Object.entries(attendance).map(([studentId, data]) => ({
-      student: parseInt(studentId),
+      stu: parseInt(studentId),
       date: filters.date,
       status: data.status,
       remarks: data.remarks,
@@ -164,7 +172,7 @@ export default function StudentAttendance() {
   const handleReset = () => {
     const reset = {};
     Object.keys(attendance).forEach(studentId => {
-      reset[studentId] = { status: 'present', remarks: '' };
+      reset[studentId] = { status: 'P', remarks: '' };
     });
     setAttendance(reset);
   };
@@ -172,11 +180,11 @@ export default function StudentAttendance() {
   const students = studentsData?.results || studentsData || [];
   const stats = {
     total: students.length,
-    present: Object.values(attendance).filter(a => a.status === 'present').length,
-    absent: Object.values(attendance).filter(a => a.status === 'absent').length,
-    late: Object.values(attendance).filter(a => a.status === 'late').length,
-    halfDay: Object.values(attendance).filter(a => a.status === 'half_day').length,
-    leave: Object.values(attendance).filter(a => a.status === 'leave').length,
+    present: Object.values(attendance).filter(a => a.status === 'P').length,
+    absent: Object.values(attendance).filter(a => a.status === 'A').length,
+    late: Object.values(attendance).filter(a => a.status === 'L').length,
+    halfDay: Object.values(attendance).filter(a => a.status === 'HD').length,
+    leave: Object.values(attendance).filter(a => a.status === 'LV').length,
   };
 
   return (
@@ -288,35 +296,35 @@ export default function StudentAttendance() {
           <p className="text-sm font-medium text-gray-700 mb-3">Quick Mark All As:</p>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => handleSelectAll('present')}
+              onClick={() => handleSelectAll('P')}
               className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" />
               Present
             </button>
             <button
-              onClick={() => handleSelectAll('absent')}
+              onClick={() => handleSelectAll('A')}
               className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center gap-2"
             >
               <XCircle className="w-4 h-4" />
               Absent
             </button>
             <button
-              onClick={() => handleSelectAll('late')}
+              onClick={() => handleSelectAll('L')}
               className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 flex items-center gap-2"
             >
               <Clock className="w-4 h-4" />
               Late
             </button>
             <button
-              onClick={() => handleSelectAll('half_day')}
+              onClick={() => handleSelectAll('HD')}
               className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 flex items-center gap-2"
             >
               <Clock className="w-4 h-4" />
               Half Day
             </button>
             <button
-              onClick={() => handleSelectAll('leave')}
+              onClick={() => handleSelectAll('LV')}
               className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 flex items-center gap-2"
             >
               <FileText className="w-4 h-4" />
@@ -355,7 +363,7 @@ export default function StudentAttendance() {
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                   {students.map((student, index) => {
-                    const studentAttendance = attendance[student.id] || { status: 'present', remarks: '' };
+                    const studentAttendance = attendance[student.id] || { status: 'P', remarks: '' };
                     return (
                       <tr key={student.id} className="hover:bg-gray-50">
                         <td className="px-4 py-3 text-sm text-gray-900">{index + 1}</td>
@@ -374,18 +382,18 @@ export default function StudentAttendance() {
                             value={studentAttendance.status}
                             onChange={(e) => handleStatusChange(student.id, e.target.value)}
                             className={`w-full px-3 py-1.5 text-sm rounded-lg border focus:ring-2 focus:ring-blue-500 ${
-                              studentAttendance.status === 'present' ? 'bg-green-50 border-green-300 text-green-700' :
-                              studentAttendance.status === 'absent' ? 'bg-red-50 border-red-300 text-red-700' :
-                              studentAttendance.status === 'late' ? 'bg-yellow-50 border-yellow-300 text-yellow-700' :
-                              studentAttendance.status === 'half_day' ? 'bg-orange-50 border-orange-300 text-orange-700' :
+                              studentAttendance.status === 'P' ? 'bg-green-50 border-green-300 text-green-700' :
+                              studentAttendance.status === 'A' ? 'bg-red-50 border-red-300 text-red-700' :
+                              studentAttendance.status === 'L' ? 'bg-yellow-50 border-yellow-300 text-yellow-700' :
+                              studentAttendance.status === 'HD' ? 'bg-orange-50 border-orange-300 text-orange-700' :
                               'bg-purple-50 border-purple-300 text-purple-700'
                             }`}
                           >
-                            <option value="present">Present</option>
-                            <option value="absent">Absent</option>
-                            <option value="late">Late</option>
-                            <option value="half_day">Half Day</option>
-                            <option value="leave">Leave</option>
+                            <option value="P">Present</option>
+                            <option value="A">Absent</option>
+                            <option value="L">Late</option>
+                            <option value="HD">Half Day</option>
+                            <option value="LV">Leave</option>
                           </select>
                         </td>
                         <td className="px-4 py-3">

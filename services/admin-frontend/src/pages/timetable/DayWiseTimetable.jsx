@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Calendar, Printer } from 'lucide-react'
 import api, { studentApi } from '../../services/api'
+import useAuthStore from '../../store/authStore'
 
 const DAYS = [
   { value: 'MON', label: 'Monday' },
@@ -12,8 +13,7 @@ const DAYS = [
 ]
 
 export default function DayWiseTimetable() {
-  const currentYear = new Date().getFullYear()
-  const [sessionYear, setSessionYear] = useState(`${currentYear}-${currentYear + 1}`)
+  const sessionYear = useAuthStore(s => s.currentSession?.session_year) || ''
   const [selectedDay, setSelectedDay] = useState('MON')
   const [showTimetable, setShowTimetable] = useState(false)
 
@@ -63,7 +63,12 @@ export default function DayWiseTimetable() {
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-6 print:hidden">
-        <div className="grid grid-cols-3 gap-6">
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-sm text-gray-500">
+            Session: <span className="font-semibold text-gray-800">{sessionYear || '—'}</span>
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-6">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Select Day <span className="text-red-500">*</span>
@@ -80,19 +85,6 @@ export default function DayWiseTimetable() {
                 <option key={day.value} value={day.value}>{day.label}</option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Session Year
-            </label>
-            <input
-              type="text"
-              value={sessionYear}
-              onChange={(e) => setSessionYear(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500"
-              placeholder="2024-2025"
-            />
           </div>
 
           <div className="flex items-end gap-3">

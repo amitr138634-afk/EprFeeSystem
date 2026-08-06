@@ -12,6 +12,7 @@ from .serializers import (
 )
 from utils.permissions import IsSuperAdmin, IsSchoolAdmin
 from utils.teacher_auth import IsTeacher
+from utils.student_auth import IsStudent
 
 
 class LoginView(TokenObtainPairView):
@@ -83,7 +84,21 @@ class TeacherLoginView(APIView):
             return Response({'detail': 'Invalid school code.'}, status=status.HTTP_400_BAD_REQUEST)
 
         alias = register_school_database(school.id)
-        staff = Staff.objects.using(alias).filter(username=username, status='active').first()
+        # select_related pulls class_assigned/section_assigned in this SAME
+        # using(alias) query (a JOIN) — this view runs before any JWT exists,
+        # so TenantMiddleware never sets the thread-local tenant for it; a
+        # separate lazy FK lookup (staff.class_assigned.class_name below)
+        # would fall through TenantDatabaseRouter to the 'default' central
+        # DB instead, which doesn't have this tenant's class_master table.
+        staff = (
+            Staff.objects.using(alias)
+            # section_assigned.section_name is itself a property that hops
+            # through .section_master — that FK needs select_related too.
+            # department is included for the same reason (staff.department.name
+            # below is another lazy FK hop that must resolve on this same alias).
+            .select_related('class_assigned', 'section_assigned', 'section_assigned__section_master', 'department')
+            .filter(username=username, status='active').first()
+        )
         if staff is None or staff.password != password:
             return Response({'detail': 'Invalid username or password.'},
                             status=status.HTTP_401_UNAUTHORIZED)
@@ -108,6 +123,11 @@ class TeacherLoginView(APIView):
             'teacher': {
                 'id': staff.id, 'full_name': staff.full_name,
                 'username': staff.username, 'employee_id': staff.employee_id,
+                'class_assigned_id': staff.class_assigned_id,
+                'class_assigned_name': staff.class_assigned.class_name if staff.class_assigned_id else None,
+                'section_assigned_id': staff.section_assigned_id,
+                'section_assigned_name': staff.section_assigned.section_name if staff.section_assigned_id else None,
+                'department_name': staff.department.name if staff.department_id else None,
             },
             'school': {'id': school.id, 'code': school.code, 'name': school.name},
             'current_session': ({'id': session.id, 'session_year': session.session_year}
@@ -151,6 +171,12 @@ class TeacherProfileView(APIView):
             'staff_type': staff.staff_type,
             'joining_date': staff.joining_date.isoformat() if staff.joining_date else None,
             'status': staff.status,
+            # Class Teacher assignment — drives Marks Feeding / Homework
+            # access in the Teacher App (null/null = not a class teacher).
+            'class_assigned_id': staff.class_assigned_id,
+            'class_assigned_name': staff.class_assigned.class_name if staff.class_assigned_id else None,
+            'section_assigned_id': staff.section_assigned_id,
+            'section_assigned_name': staff.section_assigned.section_name if staff.section_assigned_id else None,
             # self-editable
             'email': staff.email,
             'phone': staff.phone,
@@ -348,6 +374,73 @@ class TeacherTimetableView(APIView):
                 'full_name': getattr(staff, 'full_name', request.user.full_name),
                 'employee_id': getattr(staff, 'employee_id', request.user.employee_id),
             },
+            'session_year': session_year,
+            'days': days,
+        })
+
+
+class StudentTimetableView(APIView):
+    """The logged-in student's own timetable for the active session, grouped
+    by day and ordered by period — same Timetable rows the Admin Panel's Add/
+    Update Timetable manages, so any admin edit is reflected here immediately
+    (no separate copy, read live off the same table). Tenant context is set
+    by TenantMiddleware."""
+    permission_classes = [IsStudent]
+
+    DAY_LABELS = TeacherTimetableView.DAY_LABELS
+
+    def get(self, request):
+        from apps.timetable.models import Timetable
+        from apps.students.models import Student, ClassSectionMaster
+        from apps.students.utils import get_class_master_for_student, get_section_master_for_student
+        from .serializers import resolve_session
+
+        student = Student.objects.filter(id=request.user.student_id, status='active').first()
+        if student is None:
+            return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        class_master = get_class_master_for_student(student)
+        section_master = get_section_master_for_student(student)
+        class_section = (
+            ClassSectionMaster.objects.filter(class_master=class_master, section_master=section_master).first()
+            if (class_master and section_master) else None
+        )
+
+        session = resolve_session()
+        session_year = session.session_year if session else None
+
+        by_day = {code: [] for code, _ in self.DAY_LABELS}
+        if class_master and class_section:
+            qs = (
+                Timetable.objects
+                .select_related('period', 'class_ref', 'subject', 'teacher')
+                .filter(class_ref_id=class_master.id, sections__id=class_section.id)
+            )
+            if session_year:
+                qs = qs.filter(session_year=session_year)
+            qs = qs.order_by('day', 'period__period_order').distinct()
+
+            for tt in qs:
+                if tt.day not in by_day:
+                    by_day[tt.day] = []
+                by_day[tt.day].append({
+                    'id': tt.id,
+                    'period': tt.period.name if tt.period_id else '',
+                    'period_order': tt.period.period_order if tt.period_id else 0,
+                    'start_time': tt.period.start_time.strftime('%H:%M') if tt.period_id else '',
+                    'end_time': tt.period.end_time.strftime('%H:%M') if tt.period_id else '',
+                    'is_break': tt.period.is_break if tt.period_id else False,
+                    'subject': tt.subject.name if tt.subject_id else '',
+                    'teacher_name': tt.teacher.full_name if tt.teacher_id else '',
+                    'room': tt.room or '',
+                })
+
+        days = [{'code': code, 'label': label, 'periods': by_day.get(code, [])}
+                for code, label in self.DAY_LABELS]
+
+        return Response({
+            'class_name': class_master.class_name if class_master else None,
+            'section_name': section_master.section if section_master else None,
             'session_year': session_year,
             'days': days,
         })

@@ -11,7 +11,6 @@ export default function FeeHeads() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [formData, setFormData] = useState({
-    session: activeSession,
     head1: '', head2: '', head3: '', head4: '', head5: '',
     head6: '', head7: '', head8: '', head9: '', head10: '',
     head11: '', head12: '', head13: '', head14: '', head15: '',
@@ -21,6 +20,13 @@ export default function FeeHeads() {
   const { data: feeHeads = [], isLoading } = useQuery({
     queryKey: ['fee-heads'],
     queryFn: () => feeApi.heads().then(r => r.data.results || r.data)
+  })
+
+  // Additional Head master doubles as a name-suggestion source here, so the
+  // same head (Lab Fee, Activity Fee, ...) never has to be typed twice.
+  const { data: additionalHeads = [] } = useQuery({
+    queryKey: ['additional-heads-for-suggestions'],
+    queryFn: () => feeApi.additionalFees().then(r => r.data.results || r.data),
   })
 
   // Fee Heads is one-row-per-session — once a session has an entry, the only
@@ -55,7 +61,6 @@ export default function FeeHeads() {
 
   const resetForm = () => {
     setFormData({
-      session: activeSession,
       head1: '', head2: '', head3: '', head4: '', head5: '',
       head6: '', head7: '', head8: '', head9: '', head10: '',
       head11: '', head12: '', head13: '', head14: '', head15: '',
@@ -67,7 +72,6 @@ export default function FeeHeads() {
 
   const handleEdit = (head) => {
     setFormData({
-      session: head.session,
       head1: head.head1 || '', head2: head.head2 || '', head3: head.head3 || '',
       head4: head.head4 || '', head5: head.head5 || '', head6: head.head6 || '',
       head7: head.head7 || '', head8: head.head8 || '', head9: head.head9 || '',
@@ -125,24 +129,16 @@ export default function FeeHeads() {
             </p>
           )}
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="max-w-xs">
-              <label className="form-label">Session *</label>
-              <input
-                type="text"
-                value={formData.session}
-                onChange={(e) => setFormData({ ...formData, session: e.target.value })}
-                className="form-input"
-                placeholder="e.g., 2024-25"
-                disabled={!editingId}
-                required
-              />
-              {!editingId && (
-                <p className="text-xs text-gray-400 mt-1">Locked to your active session — the server assigns it automatically.</p>
-              )}
-            </div>
-
             <div>
               <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Fee Head Names</h3>
+              {additionalHeads.length > 0 && (
+                <p className="text-xs text-gray-400 mb-3">
+                  Typing shows suggestions from the <span className="font-medium text-gray-500">Additional Head</span> master — pick one instead of retyping it.
+                </p>
+              )}
+              <datalist id="additional-head-suggestions">
+                {additionalHeads.map(h => <option key={h.id} value={h.name} />)}
+              </datalist>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[...Array(20)].map((_, i) => {
                   const fieldName = `head${i + 1}`
@@ -151,6 +147,7 @@ export default function FeeHeads() {
                       <label className="form-label">Head {i + 1}</label>
                       <input
                         type="text"
+                        list="additional-head-suggestions"
                         value={formData[fieldName]}
                         onChange={(e) => setFormData({ ...formData, [fieldName]: e.target.value })}
                         className="form-input"
@@ -175,11 +172,11 @@ export default function FeeHeads() {
       <div className="table-container">
         <table className="data-table">
           <thead>
-            <tr><th className="w-14">S.No</th><th>Session</th><th>Configured Heads</th><th className="text-center">Actions</th></tr>
+            <tr><th className="w-14">S.No</th><th>Configured Heads</th><th className="text-center">Actions</th></tr>
           </thead>
           <tbody>
-            {isLoading && <tr><td colSpan={4} className="text-center py-8 text-gray-400">Loading...</td></tr>}
-            {!isLoading && feeHeads.length === 0 && <tr><td colSpan={4} className="text-center py-8 text-gray-400">No fee heads configured. Click "Add Fee Heads" to create one.</td></tr>}
+            {isLoading && <tr><td colSpan={3} className="text-center py-8 text-gray-400">Loading...</td></tr>}
+            {!isLoading && feeHeads.length === 0 && <tr><td colSpan={3} className="text-center py-8 text-gray-400">No fee heads configured. Click "Add Fee Heads" to create one.</td></tr>}
             {feeHeads.map((head, index) => {
               const configuredHeads = []
               for (let i = 1; i <= 20; i++) {
@@ -188,7 +185,6 @@ export default function FeeHeads() {
               return (
                 <tr key={head.id}>
                   <td className="text-gray-400">{index + 1}</td>
-                  <td><span className="badge-blue">{head.session}</span></td>
                   <td>
                     <div className="max-w-2xl">
                       {configuredHeads.length > 0 ? (

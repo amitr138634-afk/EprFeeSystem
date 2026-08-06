@@ -18,4 +18,8 @@ urlpatterns = [
     path('enquiry-dashboard/', views.EnquiryDashboardView.as_view(), name='enquiry-dashboard'),
     path('half-day/', views.HalfDayRecordListCreateView.as_view(), name='half-day-list'),
     path('half-day/<int:pk>/', views.HalfDayRecordDetailView.as_view(), name='half-day-detail'),
+    path('half-day-requests/', views.HalfDayRequestListView.as_view(), name='half-day-request-list'),
+    path('half-day-requests/<int:pk>/action/', views.HalfDayRequestApproveView.as_view(), name='half-day-request-action'),
+    path('half-day-requests/my/', views.MyHalfDayRequestsView.as_view(), name='my-half-day-requests'),
+    path('half-day/history/', views.StudentHalfDayHistoryView.as_view(), name='student-half-day-history'),
 ]

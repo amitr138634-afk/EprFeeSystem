@@ -17,6 +17,9 @@ urlpatterns = [
     path('teacher/timetable/', views.TeacherTimetableView.as_view(), name='teacher-timetable'),
     path('change-password/', views.ChangePasswordView.as_view(), name='change-password'),
 
+    # Student App
+    path('student/timetable/', views.StudentTimetableView.as_view(), name='student-timetable'),
+
     # Session management
     path('sessions/', views.SessionListView.as_view(), name='session-list'),
     path('change-session/', views.ChangeSessionView.as_view(), name='change-session'),

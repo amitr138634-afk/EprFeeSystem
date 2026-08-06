@@ -72,6 +72,7 @@ import MastersSubjects from './pages/masters/SubjectMaster'
 import MastersPeriods from './pages/masters/PeriodMaster'
 import GradeMaster from './pages/cce/GradeMaster'
 import TestMaster from './pages/cce/TestMaster'
+import TestSchedule from './pages/cce/TestSchedule'
 import CoScholasticSubjectMaster from './pages/cce/CoScholasticSubjectMaster'
 
 // School Admin — CCE / Assign Subject & Test
@@ -100,6 +101,9 @@ import StaffNotice from './pages/academics/StaffNotice'
 import CreateHomework from './pages/academics/CreateHomework'
 import HomeworkReport from './pages/academics/HomeworkReport'
 import StudyMaterial from './pages/academics/StudyMaterial'
+import CreateNewsfeed from './pages/academics/CreateNewsfeed'
+import NewsfeedList from './pages/academics/NewsfeedList'
+import EventCalendar from './pages/academics/EventCalendar'
 
 // School Admin — Report Card
 import GenerateReportCard from './pages/reportcard/GenerateReportCard'
@@ -217,12 +221,16 @@ export default function App() {
         <Route path="academics/study-material" element={<SR roles={ADMIN_ONLY}><StudyMaterial /></SR>} />
         <Route path="academics/homework/create" element={<SR roles={SCHOOL_ROLES}><CreateHomework /></SR>} />
         <Route path="academics/homework/report" element={<SR roles={SCHOOL_ROLES}><HomeworkReport /></SR>} />
+        <Route path="academics/newsfeed/create" element={<SR roles={ADMIN_ONLY}><CreateNewsfeed /></SR>} />
+        <Route path="academics/newsfeed"        element={<SR roles={ADMIN_ONLY}><NewsfeedList /></SR>} />
+        <Route path="academics/event-calendar"  element={<SR roles={ADMIN_ONLY}><EventCalendar /></SR>} />
 
         {/* ── Masters ──────────────────────────────────────────────── */}
         <Route path="masters/subjects" element={<SR roles={ADMIN_ONLY}><MastersSubjects /></SR>} />
         <Route path="masters/periods"  element={<SR roles={ADMIN_ONLY}><MastersPeriods /></SR>} />
         <Route path="cce/grade-master" element={<SR roles={ADMIN_ONLY}><GradeMaster /></SR>} />
         <Route path="cce/test-master"  element={<SR roles={ADMIN_ONLY}><TestMaster /></SR>} />
+        <Route path="cce/test-schedule" element={<SR roles={ADMIN_ONLY}><TestSchedule /></SR>} />
         <Route path="cce/co-scholastic-subjects" element={<SR roles={ADMIN_ONLY}><CoScholasticSubjectMaster /></SR>} />
 
         {/* ── Report Card ──────────────────────────────────────────── */}

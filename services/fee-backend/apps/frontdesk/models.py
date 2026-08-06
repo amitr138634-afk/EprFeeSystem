@@ -89,6 +89,49 @@ class HalfDayRecord(models.Model):
         return f'{self.student_name} - {self.leave_date}'
 
 
+class HalfDayRequest(models.Model):
+    """A student's self-service request (Student App) to leave school early
+    on a given date — reviewed by staff (approve/reject), same pending/
+    approved/rejected workflow shape as ShortLeave. Deliberately separate
+    from HalfDayRecord above: that's the front desk's gate-pickup log of
+    what actually happened (who picked the student up, at what time, with a
+    photo) filled in by staff at the moment of handover; this is just the
+    student's advance ask, with none of that gate-event detail yet."""
+    STATUS_CHOICES = [('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected')]
+
+    TAKEN_BY_CHOICES = [
+        ('father', 'Father'), ('mother', 'Mother'),
+        ('guardian', 'Guardian'), ('other', 'Other'),
+    ]
+
+    student_id = models.IntegerField(db_index=True)
+    admission_no = models.CharField(max_length=20, blank=True)
+    student_name = models.CharField(max_length=200, blank=True)
+    class_name = models.CharField(max_length=50, blank=True)
+    section_name = models.CharField(max_length=10, blank=True)
+
+    request_date = models.DateField()
+    leave_time = models.TimeField(null=True, blank=True)  # intended leave time, student's estimate
+    taken_by = models.CharField(max_length=10, choices=TAKEN_BY_CHOICES, default='father')
+    person_name = models.CharField(max_length=200, blank=True)
+    mobile = models.CharField(max_length=15, blank=True)
+    relation = models.CharField(max_length=50, blank=True)  # only meaningful when taken_by='other'
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    reviewed_by_name = models.CharField(max_length=100, blank=True)
+    review_remarks = models.CharField(max_length=255, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'half_day_requests'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.student_name} - {self.request_date} ({self.status})'
+
+
 class Feedback(models.Model):
     TYPE_CHOICES = [('feedback', 'Feedback'), ('suggestion', 'Suggestion'), ('complaint', 'Complaint')]
     STATUS_CHOICES = [('open', 'Open'), ('in_progress', 'In Progress'), ('resolved', 'Resolved')]

@@ -101,8 +101,17 @@ class Student(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     house = models.CharField(max_length=50, blank=True)  # HouseMaster.house_name, free text (no FK — same convention as class_name/section)
     blood_group = models.CharField(max_length=10, blank=True)  # BloodGroupMaster.name
+    group = models.CharField(max_length=50, blank=True)  # Academic group/stream (e.g. Science) — free text, optional
+    branch = models.CharField(max_length=50, blank=True)  # School branch/campus — free text, optional
+    shift = models.CharField(max_length=50, blank=True)  # Morning/Evening etc. — free text, optional
     tc_issue = models.CharField(max_length=5, blank=True, default='no')  # 'yes' once a Transfer Certificate has been generated
     is_shown = models.CharField(max_length=5, blank=True, default='yes')  # flipped to 'NO' once TC issued — hide from active rosters
+    # Portal login credentials — generated on demand from the student profile
+    # ("Generate Username/Password" button), not set at admission. Stored
+    # plain (not hashed): staff need to read the password back to hand it to
+    # the student/parent, same as a printed ID-card PIN.
+    username = models.CharField(max_length=20, blank=True, null=True, unique=True)
+    password = models.CharField(max_length=20, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

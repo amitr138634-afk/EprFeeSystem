@@ -73,6 +73,13 @@ export const staffSalaryApi = {
   depts:  () => api.get('/fees/staff/departments/'),
 }
 
+export const salaryMonthlyApi = {
+  generate: (month) => api.post('/fees/staff/salary-monthly/generate/', { month }),
+  list:     (month) => api.get('/fees/staff/salary-monthly/', { params: { month } }),
+  update:   (id, data) => api.patch(`/fees/staff/salary-monthly/${id}/`, data),
+  finalize: (month) => api.post('/fees/staff/salary-monthly/finalize/', { month }),
+}
+
 export const authApi = {
   login:         (data) => api.post('/auth/login/', data, { suppressErrorToast: true, skipAuth: true }),
   logout:        (refresh) => api.post('/auth/logout/', { refresh }),
@@ -145,11 +152,17 @@ export const feeApi = {
   deleteBook:         (id) => api.delete(`/fees/books/${id}/`),
   sellBook:           (data) => api.post('/fees/books/sell/', data),
   /* Uniforms */
-  uniforms:           () => api.get('/fees/uniforms/'),
+  uniforms:           (params) => api.get('/fees/uniforms/', { params }),
   createUniform:      (data) => api.post('/fees/uniforms/', data),
   updateUniform:      (id, data) => api.patch(`/fees/uniforms/${id}/`, data),
   deleteUniform:      (id) => api.delete(`/fees/uniforms/${id}/`),
   sellUniform:        (data) => api.post('/fees/uniforms/sell/', data),
+  uniformSales:       (params) => api.get('/fees/uniforms/sales/', { params }),
+  uniformSaleDetail:  (id) => api.get(`/fees/uniforms/sales/${id}/`),
+  cancelUniformSale:  (id, data) => api.post(`/fees/uniforms/sales/${id}/cancel/`, data),
+  returnUniform:      (data) => api.post('/fees/uniforms/returns/', data),
+  uniformReturnDetail:(id) => api.get(`/fees/uniforms/returns/${id}/`),
+  uniformReports:     (params) => api.get('/fees/uniforms/reports/', { params }),
   /* Deposits & Additional */
   deposits:           (params) => api.get('/fees/deposits/', { params }),
   createDeposit:      (data) => api.post('/fees/deposits/', data),
@@ -158,6 +171,9 @@ export const feeApi = {
   createAdditionalFee:(data) => api.post('/fees/additional/', data),
   updateAdditionalFee:(id, data) => api.patch(`/fees/additional/${id}/`, data),
   deleteAdditionalFee:(id) => api.delete(`/fees/additional/${id}/`),
+  studentAdditionalHeads: (studentId) => api.get('/fees/students/additional-heads/', { params: { student_id: studentId } }),
+  assignAdditionalHead:   (data) => api.post('/fees/students/additional-heads/assign/', data),
+  removeAdditionalHead:   (id) => api.delete(`/fees/students/additional-heads/${id}/`),
   /* Admission Queries */
   queries:            (params) => api.get('/fees/admission-queries/', { params }),
   createQuery:        (data) => api.post('/fees/admission-queries/', data),
@@ -187,6 +203,12 @@ export const feeApi = {
   studentListReport:  (params) => api.get('/fees/students/list/', { params }),
   tcIssuedReport:     (params) => api.get('/fees/students/tc-issued/', { params }),
   studentIdCardList:    (params) => api.get('/fees/students/id-card/', { params }),
+  idCardGenerate:       (data) => api.post('/fees/students/id-card/generate/', data),
+  admitCardTests:       (params) => api.get('/fees/admit-card/tests/', { params }),
+  admitCardStudents:    (params) => api.get('/fees/admit-card/students/', { params }),
+  admitCardDateSheet:   (params) => api.get('/fees/admit-card/datesheet/', { params }),
+  admitCardGenerate:    (data) => api.post('/fees/admit-card/generate/', data),
+  admitCardList:        (stuId) => api.get('/fees/admit-card/list/', { params: { stu_id: stuId } }),
   studentDynamicReport: (params) => api.get('/fees/students/dynamic-report/', { params }),
   studentDynamicUpdate: (id, data) => api.patch(`/fees/students/dynamic-report/${id}/`, data),
   getStudentsByClass: (className) => api.get(`/fees/students/by-class/?class_name=${className}`),
@@ -195,11 +217,13 @@ export const feeApi = {
   getSectionStudents:   (params) => api.get('/fees/students/change-section/', { params }),
   changeSection:        (data)   => api.post('/fees/students/change-section/', data),
   getStudentProfile:  (studentId) => api.get(`/fees/students/${studentId}/profile/`),
+  generateCredentials: (studentId) => api.post(`/fees/students/${studentId}/generate-credentials/`),
   /* Razorpay online payment */
   createRazorpayOrder: (data)   => api.post('/fees/online-payment/create-order/', data),
   verifyRazorpayPayment: (data) => api.post('/fees/online-payment/verify/', data),
   feePaidOnlineList:   (params) => api.get('/fees/online-payment/list/', { params }),
   payStudentFee:      (studentId, data) => api.post(`/fees/students/${studentId}/pay/`, data),
+  getPaymentReceipt:  (recNo) => api.get(`/fees/payment-receipt/${recNo}/`),
   getClasses:         () => api.get('/masters/classes/'),
   /* Complete Detail (full student edit) */
   getStudentDetail:   (studentId) => api.get(`/fees/students/${studentId}/detail/`),
@@ -416,4 +440,7 @@ export const frontdeskApi = {
   addHalfDayRecord:       (data) => api.post('/frontdesk/half-day/', data),
   updateHalfDayRecord:    (id, data) => api.patch(`/frontdesk/half-day/${id}/`, data),
   deleteHalfDayRecord:    (id) => api.delete(`/frontdesk/half-day/${id}/`),
+  /* Half Day Requests — submitted from the Student App, reviewed here */
+  halfDayRequests:        (params) => api.get('/frontdesk/half-day-requests/', { params }),
+  approveHalfDayRequest:  (id, action, remarks) => api.post(`/frontdesk/half-day-requests/${id}/action/`, { action, remarks }),
 }

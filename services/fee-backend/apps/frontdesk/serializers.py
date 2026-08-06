@@ -3,7 +3,7 @@ import uuid
 
 from django.core.files.base import ContentFile
 from rest_framework import serializers
-from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate, HalfDayRecord
+from .models import Visitor, ShortLeave, Feedback, AuthorisedPerson, HRMLetter, HRMCandidate, HalfDayRecord, HalfDayRequest
 
 
 class VisitorSerializer(serializers.ModelSerializer):
@@ -18,6 +18,16 @@ class ShortLeaveSerializer(serializers.ModelSerializer):
         model = ShortLeave
         fields = '__all__'
         read_only_fields = ['id', 'created_at']
+
+
+class HalfDayRequestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HalfDayRequest
+        fields = '__all__'
+        read_only_fields = [
+            'id', 'student_id', 'admission_no', 'student_name', 'class_name', 'section_name',
+            'status', 'reviewed_by_name', 'review_remarks', 'reviewed_at', 'created_at',
+        ]
 
 
 class FeedbackSerializer(serializers.ModelSerializer):

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { ArrowLeft, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { staffApi, studentApi } from '../../services/api'
+import { staffApi, studentApi, timetableApi } from '../../services/api'
 
 const TABS = [
   { id: 'personal', label: 'Personal Information' },
@@ -53,6 +53,7 @@ export default function AddEditStaff() {
     staff_type: 'teaching',
     class_assigned: '',
     section_assigned: '',
+    subjects: [],
     joining_date: '',
     status: 'active',
     qualification: '',
@@ -95,9 +96,15 @@ export default function AddEditStaff() {
     queryFn: () => studentApi.classMasters().then(r => r.data.results || r.data),
   })
 
-  const { data: allSections = [] } = useQuery({
-    queryKey: ['section-masters'],
-    queryFn: () => studentApi.sectionMasters().then(r => r.data.results || r.data),
+  const { data: availableSections = [] } = useQuery({
+    queryKey: ['section-masters', form.class_assigned],
+    queryFn: () => studentApi.sectionMasters({ class_id: form.class_assigned }).then(r => r.data.results || r.data),
+    enabled: !!form.class_assigned,
+  })
+
+  const { data: subjectOptions = [] } = useQuery({
+    queryKey: ['timetable-subjects'],
+    queryFn: () => timetableApi.subjects().then(r => (r.data.results || r.data).filter(s => s.status === 'active')),
   })
 
   // Filter designations based on selected department
@@ -109,11 +116,6 @@ export default function AddEditStaff() {
         }
         return []
       })()
-    : []
-
-  // Filter sections based on selected class
-  const availableSections = form.class_assigned
-    ? allSections.filter(s => s.class_master === parseInt(form.class_assigned))
     : []
 
   useEffect(() => {
@@ -149,6 +151,7 @@ export default function AddEditStaff() {
         staff_type: staffData.staff_type || 'teaching',
         class_assigned: staffData.class_assigned || '',
         section_assigned: staffData.section_assigned || '',
+        subjects: staffData.subjects || [],
         joining_date: staffData.joining_date || '',
         status: staffData.status || 'active',
         qualification: staffData.qualification || '',
@@ -163,12 +166,17 @@ export default function AddEditStaff() {
     mutationFn: async (data) => {
       const formData = new FormData()
       
-      // Add all text fields
+      // Add all text fields (subjects is an array — FormData.append would
+      // just stringify it to "1,2,3", so it needs one append() per id under
+      // the same key instead, matching how DRF's multipart parser expects
+      // a many=True related field).
       Object.keys(data).forEach(key => {
+        if (key === 'subjects') return
         if (data[key] !== null && data[key] !== '' && data[key] !== undefined) {
           formData.append(key, data[key])
         }
       })
+      ;(data.subjects || []).forEach(subjectId => formData.append('subjects', subjectId))
       
       // Add file fields
       Object.keys(files).forEach(key => {
@@ -222,6 +230,13 @@ export default function AddEditStaff() {
         newForm.section_assigned = ''
       }
       return newForm
+    })
+  }
+
+  const toggleSubject = (subjectId) => {
+    setForm(p => {
+      const exists = p.subjects.includes(subjectId)
+      return { ...p, subjects: exists ? p.subjects.filter(id => id !== subjectId) : [...p.subjects, subjectId] }
     })
   }
 
@@ -489,6 +504,42 @@ export default function AddEditStaff() {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="form-label mb-0">Subjects</label>
+                  {subjectOptions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm(p => ({ ...p, subjects: p.subjects.length === subjectOptions.length ? [] : subjectOptions.map(s => s.id) }))}
+                      className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                    >
+                      {form.subjects.length === subjectOptions.length ? 'Clear All' : 'Select All'}
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400 mb-2">Subjects (from Timetable) this staff member teaches — drives what's available to them in Marks Feeding.</p>
+                {subjectOptions.length === 0 ? (
+                  <p className="text-sm text-gray-400">No subjects found. Add subjects in the Timetable module first.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {subjectOptions.map(subj => {
+                      const checked = form.subjects.includes(subj.id)
+                      return (
+                        <label
+                          key={subj.id}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${
+                            checked ? 'bg-blue-50 border-blue-400 text-blue-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                          }`}
+                        >
+                          <input type="checkbox" className="hidden" checked={checked} onChange={() => toggleSubject(subj.id)} />
+                          {subj.name}
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-4">

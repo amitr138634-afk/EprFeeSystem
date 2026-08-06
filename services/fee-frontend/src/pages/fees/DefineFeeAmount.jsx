@@ -10,11 +10,13 @@ const MONTH_LABELS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'D
 
 export default function DefineFeeAmount() {
   const queryClient = useQueryClient()
+  // The active session (from the logged-in JWT) still scopes every query and
+  // gets injected into every created row server-side — it's just no longer a
+  // UI-editable field. Included in query keys so switching sessions refetches.
   const activeSession = useAuthStore(s => s.currentSession?.session_year) || ''
   const [filters, setFilters] = useState({
     class_id: '',
-    type: '',
-    session: activeSession
+    type: ''
   })
   const [showTable, setShowTable] = useState(false)
   const [feeAmounts, setFeeAmounts] = useState([])
@@ -27,14 +29,14 @@ export default function DefineFeeAmount() {
 
   // Fetch fee heads
   const { data: feeHeadsData } = useQuery({
-    queryKey: ['fee-heads', filters.session],
-    queryFn: () => feeApi.heads({ session: filters.session }).then(r => r.data.results || r.data),
-    enabled: !!filters.session
+    queryKey: ['fee-heads', activeSession],
+    queryFn: () => feeApi.heads().then(r => r.data.results || r.data),
+    enabled: !!activeSession
   })
 
   // Fetch existing fee amounts
   const { data: existingAmounts = [], refetch } = useQuery({
-    queryKey: ['fee-amounts', filters],
+    queryKey: ['fee-amounts', activeSession, filters],
     queryFn: () => feeApi.amounts(filters).then(r => r.data.results || r.data),
     enabled: showTable && !!filters.class_id && !!filters.type
   })
@@ -90,7 +92,6 @@ export default function DefineFeeAmount() {
         class_id: parseInt(filters.class_id),
         class_name: selectedClass?.class_name || '',
         type: filters.type,
-        session: filters.session,
         head_name: headName,
         frequency: 'monthly',
         april: 0, may: 0, june: 0, july: 0, august: 0, september: 0,
@@ -150,7 +151,7 @@ export default function DefineFeeAmount() {
 
       <div className="card p-5">
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="form-label">Select Class *</label>
               <select
@@ -178,18 +179,6 @@ export default function DefineFeeAmount() {
                 <option value="old">Old</option>
                 <option value="new">New</option>
               </select>
-            </div>
-
-            <div>
-              <label className="form-label">Session *</label>
-              <input
-                type="text"
-                value={filters.session}
-                onChange={(e) => setFilters({ ...filters, session: e.target.value })}
-                className="form-input"
-                placeholder="e.g., 2024-25"
-                required
-              />
             </div>
           </div>
 

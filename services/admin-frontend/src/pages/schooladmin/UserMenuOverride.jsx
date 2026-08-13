@@ -2,10 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { SlidersHorizontal, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { authApi, rbacApi } from '../../services/api'
-import useAuthStore from '../../store/authStore'
-
-const listOf = (r) => r.data.results || r.data
+import { rbacApi } from '../../services/api'
 
 // Order flat menus into tree DFS order with depth (parent_id based).
 function ordered(menus) {
@@ -33,12 +30,15 @@ function ordered(menus) {
 
 export default function UserMenuOverride() {
   const qc = useQueryClient()
-  const me = useAuthStore(s => s.user)
   const [userId, setUserId] = useState('')
 
+  // Scoped to Admin Panel users/menus only — this page lives in the Admin
+  // Panel, so an Access Control holder using it may only ever manage
+  // Admin Panel users, never Fees Panel ones (see PanelUserListView /
+  // UserMenuOverrideView on the backend, both panel-gated now).
   const { data: users = [] } = useQuery({
-    queryKey: ['my-school-users'],
-    queryFn: () => authApi.listUsers().then(listOf),
+    queryKey: ['my-panel-users', 'admin'],
+    queryFn: () => rbacApi.panelUsers({ panel: 'admin' }).then(r => r.data),
   })
 
   const { data, isFetching } = useQuery({
@@ -48,7 +48,7 @@ export default function UserMenuOverride() {
   })
 
   const setMut = useMutation({
-    mutationFn: ({ menu_id, is_granted }) => rbacApi.setUserMenuOverride(userId, { menu_id, is_granted }),
+    mutationFn: ({ menu_id, is_granted }) => rbacApi.setUserMenuOverride(userId, { panel: 'admin', menu_id, is_granted }),
     onSuccess: () => qc.invalidateQueries(['user-overrides', userId]),
     onError: () => toast.error('Failed to update override'),
   })
@@ -66,7 +66,7 @@ export default function UserMenuOverride() {
         <label className="form-label">User</label>
         <select className="form-select max-w-sm" value={userId} onChange={e => setUserId(e.target.value)}>
           <option value="">Select a user</option>
-          {users.filter(u => u.role !== 'super_admin' && u.id !== me?.id).map(u => (
+          {users.map(u => (
             <option key={u.id} value={u.id}>{u.full_name} (@{u.username})</option>
           ))}
         </select>

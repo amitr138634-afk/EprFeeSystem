@@ -37,6 +37,7 @@ LOCAL_APPS = [
     'apps.frontdesk',
     'apps.masters',
     'apps.inventory',
+    'apps.copilot',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -161,6 +162,42 @@ EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='School ERP <noreply@schoolerp.com>')
+
+# AI Copilot (copilot-core). Gemini is primary; Groq (if configured) is the
+# fallback used automatically when Gemini errors — e.g. its free tier's
+# 20 requests/day cap, easy to hit since one question costs 3 LLM calls.
+# Leave GROQ_API_KEY blank to run Gemini-only, exactly as before.
+GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
+COPILOT_MODEL  = config('COPILOT_MODEL', default='gemini-flash-latest')
+GROQ_API_KEY   = config('GROQ_API_KEY', default='')
+GROQ_MODEL     = config('GROQ_MODEL', default='llama-3.3-70b-versatile')
+
+# Prints one line per graph node — which tool the LLM picked, its args, and
+# the result — to BOTH the runserver console and copilot.log (BASE_DIR), so
+# you can watch the decision trail live in the widget without having to find
+# whichever terminal window happens to be running the server. Without this,
+# copilot_core's logger calls have nowhere to go (no handler is attached to a
+# custom logger name by default) and would be silently dropped.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,  # keep Django's own request/error logging intact
+    'formatters': {
+        'copilot': {'format': '[COPILOT] %(asctime)s %(message)s', 'datefmt': '%H:%M:%S'},
+    },
+    'handlers': {
+        'copilot_console': {'class': 'logging.StreamHandler', 'formatter': 'copilot'},
+        'copilot_file': {
+            'class': 'logging.FileHandler',
+            'filename': BASE_DIR / 'copilot.log',
+            'formatter': 'copilot',
+            'encoding': 'utf-8',
+        },
+    },
+    'loggers': {
+        'copilot_core': {'handlers': ['copilot_console', 'copilot_file'], 'level': 'INFO', 'propagate': False},
+        'apps.copilot':  {'handlers': ['copilot_console', 'copilot_file'], 'level': 'INFO', 'propagate': False},
+    },
+}
 
 # Razorpay
 RAZORPAY_KEY_ID     = config('RAZORPAY_KEY_ID', default='')

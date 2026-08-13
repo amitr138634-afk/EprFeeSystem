@@ -19,8 +19,15 @@ class FeeAmount(models.Model):
     class_id = models.IntegerField()
     class_name = models.CharField(max_length=100)
     type = models.CharField(max_length=10, choices=TYPE_CHOICES)
-    session = models.CharField(max_length=20)
-    head_name = models.CharField(max_length=100)
+    # blank=True, default='': not user-entered — SessionScopedMixin.perform_create
+    # injects the active session server-side (see FeeAmountListCreateView).
+    # Needs BOTH: session is part of unique_together below, and DRF's
+    # ModelSerializer unconditionally forces required=True on any field in a
+    # unique_together set unless the model field also has a default — blank=True
+    # alone (which is enough for FeeHead.session, a plain unique=True field) is
+    # not enough here, since unique_together goes through a different code path.
+    session = models.CharField(max_length=20, blank=True, default='')
+    head_name = models.CharField(max_length=100)  # From FeeHead.head1 to head20
     frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES)
     
     # Month-wise amounts (April to March)
@@ -1339,3 +1346,84 @@ class ActivityLog(models.Model):
 
     def __str__(self):
         return f'{self.user_name} {self.action} {self.module} @ {self.created_at:%Y-%m-%d %H:%M}'
+
+
+# ---------------------------------------------------------------------------
+# Administration > Accounting > Daily Expense
+# ---------------------------------------------------------------------------
+
+class ExpenseHead(models.Model):
+    """Define Head — top-level expense category, e.g. 'Utilities', 'Stationery'."""
+    name = models.CharField(max_length=100, unique=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'expense_heads'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ExpenseSubhead(models.Model):
+    """Define Subheads — optional finer breakdown under a head, e.g.
+    'Electricity Bill' / 'Water Bill' under 'Utilities'."""
+    head = models.ForeignKey(ExpenseHead, on_delete=models.CASCADE, related_name='subheads')
+    name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'expense_subheads'
+        ordering = ['name']
+        unique_together = [('head', 'name')]
+
+    def __str__(self):
+        return f'{self.head.name} / {self.name}'
+
+
+class ExpenseAccount(models.Model):
+    """Define Accounts — the cash/bank account an expense is paid from.
+    opening_balance defaults to total fees collected to date (school's cash
+    inflow) at the moment the account is created, editable before save;
+    kept as a fixed starting point afterwards — the running balance
+    (opening_balance - expenses posted against this account) is computed
+    live wherever it's shown, not stored."""
+    ACCOUNT_TYPE_CHOICES = [('cash', 'Cash'), ('bank', 'Bank')]
+
+    name = models.CharField(max_length=100, unique=True)
+    account_type = models.CharField(max_length=10, choices=ACCOUNT_TYPE_CHOICES, default='cash')
+    bank_name = models.CharField(max_length=100, blank=True)
+    account_number = models.CharField(max_length=50, blank=True)
+    opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'expense_accounts'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class DailyExpense(models.Model):
+    """A single expense entry posted against one account/head/subhead."""
+    date = models.DateField(default=timezone.now)
+    account = models.ForeignKey(ExpenseAccount, on_delete=models.PROTECT, related_name='expenses')
+    head = models.ForeignKey(ExpenseHead, on_delete=models.PROTECT, related_name='expenses')
+    subhead = models.ForeignKey(ExpenseSubhead, on_delete=models.SET_NULL, null=True, blank=True, related_name='expenses')
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    paid_to = models.CharField(max_length=150, blank=True)
+    remarks = models.CharField(max_length=255, blank=True)
+    session = models.CharField(max_length=20, blank=True)
+    created_by = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'daily_expenses'
+        ordering = ['-date', '-created_at']
+
+    def __str__(self):
+        return f'{self.date} - {self.head.name} - ₹{self.amount} ({self.account.name})'

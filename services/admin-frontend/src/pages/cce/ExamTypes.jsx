@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Edit2, Trash2, Check, X, Loader2, AlertTriangle, FileText } from 'lucide-react'
+import { Plus, Edit, Trash2, Check, X, Loader2, AlertTriangle, FileText } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi } from '../../services/api'
 
@@ -136,10 +136,10 @@ function ExamTypeRow({ et }) {
           />
         ) : (
           <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={() => setEditing(true)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500" title="Edit">
-              <Edit2 size={14} />
+            <button onClick={() => setEditing(true)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit">
+              <Edit size={14} />
             </button>
-            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-400" title="Delete">
+            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete">
               <Trash2 size={14} />
             </button>
           </div>

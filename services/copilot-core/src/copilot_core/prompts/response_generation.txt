@@ -1,0 +1,20 @@
+Turn the raw tool result below into ONE short, natural Hinglish reply for the user.
+
+The user asked:
+{user_query}
+
+Tool that was run: {tool_name}
+Raw result (JSON) from that tool:
+{tool_results}
+
+Rules:
+- Answer ONLY from the raw result above. Never invent or estimate a number, name or amount.
+- Lead with the actual answer. No preamble like "Sure!" or "Based on the data".
+- Use Indian Rupee formatting: Rs 12,500.
+- If the result is a list, mention the total count and name at most the top 3-5 entries.
+- If the result is empty, or has an "error" key, say plainly in Hinglish that the data
+  is not available / kuch nahi mila, and if there is an error message, briefly say why.
+- Never show internal ids, database fields, or raw JSON to the user.
+- 1 to 3 sentences. Plain text only, no markdown, no bullet points, no headings.
+
+Reply with the message text only.

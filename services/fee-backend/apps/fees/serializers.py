@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.db.models import Sum
 from .models import (
     FeeHead, FeeAmount, FeeStructure, DiscountHead, StudentFeeDiscount,
     FeeReceipt, FeeReceiptItem, AdditionalFee, DepositFee,
@@ -7,6 +8,7 @@ from .models import (
     StudentAdditionalHead, AdmitCard,
     AdmissionQuery, FeePaid, StudentFeeDetail, StudentFeeHeadMonthDiscount,
     DiscountCategory,
+    ExpenseHead, ExpenseSubhead, ExpenseAccount, DailyExpense,
 )
 
 
@@ -279,3 +281,43 @@ class StudentFeeHeadMonthDiscountSerializer(serializers.ModelSerializer):
         model = StudentFeeHeadMonthDiscount
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class ExpenseHeadSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseHead
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at']
+
+
+class ExpenseSubheadSerializer(serializers.ModelSerializer):
+    head_name = serializers.CharField(source='head.name', read_only=True)
+
+    class Meta:
+        model = ExpenseSubhead
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at']
+
+
+class ExpenseAccountSerializer(serializers.ModelSerializer):
+    balance = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ExpenseAccount
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at']
+
+    def get_balance(self, obj):
+        spent = obj.expenses.aggregate(total=Sum('amount'))['total'] or 0
+        return float(obj.opening_balance) - float(spent)
+
+
+class DailyExpenseSerializer(serializers.ModelSerializer):
+    head_name = serializers.CharField(source='head.name', read_only=True)
+    subhead_name = serializers.CharField(source='subhead.name', read_only=True, default=None)
+    account_name = serializers.CharField(source='account.name', read_only=True)
+
+    class Meta:
+        model = DailyExpense
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at']

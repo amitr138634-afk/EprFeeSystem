@@ -165,18 +165,25 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         # itself; fail closed to an empty nav rather than crashing.
         data['menus'] = []
         data['can_manage_access'] = False
+        # ALL panels this user has a UserRole for (not just settings.RBAC_PANEL)
+        # — lets the frontend offer a direct "Switch Panel" link for a user who
+        # holds both Admin Panel and Fees Panel access, without a second login.
+        data['panels'] = []
         try:
             from django.conf import settings
             from utils.tenant import set_current_tenant
             from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
+            from apps.rbac_tenant.models import UserRole
             alias = session_db_alias(self.user)  # ensures the school DB is registered
             if alias:
                 set_current_tenant(alias)  # tenant-routed RBAC models read this; middleware clears it at request end
                 data['menus'] = compute_effective_menus(self.user.id, settings.RBAC_PANEL)
                 data['can_manage_access'] = can_manage_access(self.user.id, settings.RBAC_PANEL)
+                data['panels'] = list(UserRole.objects.filter(user_id=self.user.id).values_list('panel', flat=True))
         except Exception:
             data['menus'] = []
             data['can_manage_access'] = False
+            data['panels'] = []
 
         return data
 
@@ -266,8 +273,12 @@ class SuperAdminCreateUserSerializer(serializers.Serializer):
     # Roles are optional (default visibility is all school-active menus regardless).
     admin_role_id = serializers.IntegerField(required=False, allow_null=True)
     fees_role_id = serializers.IntegerField(required=False, allow_null=True)
-    # 'Access Control' permission: may this user manage other users' menu access?
-    can_manage_access = serializers.BooleanField(required=False, default=False)
+    # 'Access Control' permission is per-panel: an admin-panel Access Control
+    # holder may only manage admin-panel users/menus, a fees-panel holder only
+    # fees-panel ones (see UserMenuOverrideView) — so each panel gets its own
+    # flag, only meaningful when that panel is actually selected above.
+    admin_can_manage_access = serializers.BooleanField(required=False, default=False)
+    fees_can_manage_access = serializers.BooleanField(required=False, default=False)
 
     def validate_school_id(self, value):
         from apps.schools.models import School
@@ -327,15 +338,15 @@ class SuperAdminCreateUserSerializer(serializers.Serializer):
         #    compensate by deleting the central user we just created.
         try:
             set_current_tenant(register_school_database(school_id))
-            can_manage = bool(validated_data.get('can_manage_access'))
             if 'admin' in panels:
                 UserRole.objects.create(
                     user_id=user.id, role_id=validated_data.get('admin_role_id'), panel='admin',
-                    can_manage_access=can_manage,
+                    can_manage_access=bool(validated_data.get('admin_can_manage_access')),
                 )
             if 'fees' in panels:
                 UserRole.objects.create(
                     user_id=user.id, role_id=validated_data.get('fees_role_id'), panel='fees',
+                    can_manage_access=bool(validated_data.get('fees_can_manage_access')),
                 )
         except Exception as exc:
             clear_current_tenant()

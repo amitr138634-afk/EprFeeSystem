@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard, UserCheck, GraduationCap, Wallet, Bus, Settings,
   Bell, Sun, Moon, Search, ChevronDown, LogOut, IndianRupee,
-  Menu, X, Briefcase, Award,
+  Menu, X, Briefcase, Award, ArrowLeftRight,
 } from 'lucide-react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
@@ -54,6 +54,16 @@ function menusToNav(menus) {
 
 /* ── Dropdown ───────────────────────────────────────────────────── */
 function DropPanel({ entry, onClose }) {
+  // Grouped menus: first two group headings start open (so the panel isn't
+  // empty on appearance); the rest stay collapsed until their heading is
+  // clicked. Each heading toggles independently — opening one doesn't
+  // collapse another.
+  const [openGroups, setOpenGroups] = useState(() => new Set(entry.groups ? [0, 1] : []))
+  const toggleGroup = i => setOpenGroups(prev => {
+    const next = new Set(prev)
+    next.has(i) ? next.delete(i) : next.add(i)
+    return next
+  })
   const allItems = entry.groups ? entry.groups.flatMap(g => g.items) : (entry.items || [])
   const linkCls = ({ isActive }) => clsx(
     'block px-4 py-2.5 text-[13px] rounded-xl transition-colors duration-100',
@@ -62,25 +72,35 @@ function DropPanel({ entry, onClose }) {
       : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
   )
 
-  if (entry.groups && entry.groups.length > 1) {
-    const cols = Math.min(entry.groups.length, 3)
+  if (entry.groups && entry.groups.length > 0) {
     return (
-      <div className={clsx(
-        'absolute top-[calc(100%+8px)] z-[100]',
-        'left-0',
-        'bg-white dark:bg-gray-900 rounded-2xl p-3',
-        'shadow-[0_8px_40px_rgba(0,0,0,0.14)] dark:shadow-[0_8px_40px_rgba(0,0,0,0.6)]',
-        'border border-gray-100 dark:border-gray-700',
-        'max-h-[70vh] overflow-y-auto',
-        cols === 3 ? 'grid grid-cols-3 w-[560px]' :
-        cols === 2 ? 'grid grid-cols-2 w-[380px]' : 'w-[210px]',
-      )}>
-        {entry.groups.map(g => (
-          <div key={g.title} className="p-1">
-            <p className="px-4 pt-2 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">{g.title}</p>
-            {g.items.map(item => <NavLink key={item.to} to={item.to} onClick={onClose} className={linkCls}>{item.label}</NavLink>)}
-          </div>
-        ))}
+      <div className="absolute top-[calc(100%+8px)] left-0 z-[100] w-[260px]
+                      bg-white dark:bg-gray-900 rounded-2xl p-2
+                      shadow-[0_8px_40px_rgba(0,0,0,0.14)] dark:shadow-[0_8px_40px_rgba(0,0,0,0.6)]
+                      border border-gray-100 dark:border-gray-700
+                      max-h-[70vh] overflow-y-auto scrollbar-hide">
+        {entry.groups.map((g, i) => {
+          const isOpen = openGroups.has(i)
+          return (
+            <div key={g.title} className="mb-1 last:mb-0">
+              <button
+                type="button"
+                onClick={() => toggleGroup(i)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl
+                           text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400
+                           hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                {g.title}
+                <ChevronDown size={12} className={clsx('shrink-0 transition-transform duration-200', isOpen && 'rotate-180')} />
+              </button>
+              {isOpen && (
+                <div className="pb-1">
+                  {g.items.map(item => <NavLink key={item.to} to={item.to} onClick={onClose} className={linkCls}>{item.label}</NavLink>)}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -117,7 +137,7 @@ function NavPill({ entry }) {
     return () => document.removeEventListener('mousedown', h)
   }, [open])
 
-  const base = 'flex items-center gap-1 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-all duration-150 whitespace-nowrap'
+  const base = 'flex items-center gap-1 px-3 py-2 rounded-full text-[13px] font-medium transition-all duration-150 whitespace-nowrap'
   const active   = 'bg-gray-100 dark:bg-white/15 text-gray-900 dark:text-white'
   const inactive = 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-900 dark:hover:text-white'
 
@@ -206,7 +226,7 @@ function MobileDrawer({ open, onClose, nav, user, school, onLogout, dark, toggle
 
 /* ══════════════════════════════════════════════════════════════════ */
 export default function TopNav() {
-  const { user, logout, menus, currentSession } = useAuthStore()
+  const { user, logout, menus, currentSession, canManageAccess, panels } = useAuthStore()
   const navigate = useNavigate()
   const [dark, toggleDark] = useDarkMode()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -228,6 +248,20 @@ export default function TopNav() {
     logout(); navigate('/login'); toast.success('Logged out')
   }
 
+  // Both-panels users only — hands the SAME JWT pair off to the Admin
+  // Panel's own origin via URL params (cross-origin, so localStorage can't
+  // be shared directly). The two services' tokens are mutually valid by
+  // design (same SECRET_KEY), so no second login is needed on the other side.
+  const canSwitchToAdmin = panels?.includes('admin')
+  const handleSwitchToAdmin = () => {
+    setUserMenuOpen(false)
+    const base = import.meta.env.VITE_ADMIN_FRONTEND_URL || 'http://localhost:3000'
+    const access = localStorage.getItem('access_token')
+    const refresh = localStorage.getItem('refresh_token')
+    if (!access || !refresh) return
+    window.location.href = `${base}/?access=${encodeURIComponent(access)}&refresh=${encodeURIComponent(refresh)}`
+  }
+
   useEffect(() => {
     if (!userMenuOpen) return
     const h = e => { if (userRef.current && !userRef.current.contains(e.target)) setUserMenuOpen(false) }
@@ -237,16 +271,26 @@ export default function TopNav() {
 
   return (
     <>
-      {/* Theme-aware top navbar */}
-      <nav className="sticky top-0 z-40 w-full bg-white dark:bg-[#0F172A] border-b border-gray-200 dark:border-white/[0.06] shadow-sm dark:shadow-[0_1px_0_0_rgba(255,255,255,0.04)]">
-        <div className="flex items-center h-14 px-4 sm:px-6 gap-2">
+      {/* Header zone is its own white card (was page-colored before) — the
+         pill nav floats inside it with its own shadow/ring for depth, same
+         "card on card" layering as the rest of the app's cards.
+         print:hidden lives here now, not on a wrapper div in Layout.jsx —
+         that extra wrapper had no height beyond this nav's own, which
+         silently defeats position:sticky (no room in its containing block
+         for it to "stick" within). */}
+      <div className="sticky top-0 z-40 w-full px-3 sm:px-6 pt-3 pb-3
+                      bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 print:hidden">
+        <nav className="max-w-[1400px] mx-auto flex items-center h-14 pl-2 pr-2 gap-1
+                        bg-white dark:bg-[#0F172A] rounded-full
+                        shadow-[0_2px_10px_rgba(0,0,0,0.08)] dark:shadow-[0_10px_30px_-8px_rgba(0,0,0,0.5)]
+                        ring-1 ring-gray-200 dark:ring-white/[0.08]">
 
-          {/* ── Brand ── */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0 mr-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-lg shadow-blue-600/30 shrink-0">
+          {/* ── Brand (logo circle, matching the reference) ── */}
+          <Link to="/" className="flex items-center gap-2.5 shrink-0 pr-2">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-sm shrink-0">
               <IndianRupee size={16} className="text-white" />
             </div>
-            <div className="hidden md:block leading-none min-w-0">
+            <div className="hidden lg:block leading-none min-w-0">
               <p className="text-[13px] font-bold text-gray-900 dark:text-white leading-none truncate max-w-[150px]">
                 {brandName || school?.school_name}
               </p>
@@ -254,10 +298,8 @@ export default function TopNav() {
             </div>
           </Link>
 
-          <div className="w-px h-5 bg-gray-200 dark:bg-white/10 mx-1 hidden xl:block shrink-0" />
-
           {/* ── Desktop nav pills ── */}
-          <div className="hidden xl:flex items-center gap-0.5 flex-1 min-w-0">
+          <div className="hidden xl:flex items-center gap-0.5 flex-1 min-w-0 pl-1">
             {nav.map(entry => <NavPill key={entry.code} entry={entry} />)}
           </div>
 
@@ -265,43 +307,48 @@ export default function TopNav() {
           <div className="flex-1 xl:hidden" />
 
           {/* ── Right actions ── */}
-          <div className="flex items-center gap-1.5 ml-auto shrink-0 pl-2 xl:border-l xl:border-gray-200 dark:xl:border-white/10 relative z-10 bg-white dark:bg-[#0F172A]">
+          <div className="flex items-center gap-1 ml-auto shrink-0">
 
             {/* Dark mode */}
             <button onClick={toggleDark}
-              className="w-8 h-8 flex items-center justify-center rounded-xl
+              className="w-8 h-8 flex items-center justify-center rounded-full
                          text-gray-500 dark:text-slate-400
-                         hover:text-gray-900 dark:hover:text-white
-                         hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
+                         hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
               {dark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
 
             {/* Bell */}
-            <button className="relative w-8 h-8 flex items-center justify-center rounded-xl
+            <button className="relative w-8 h-8 flex items-center justify-center rounded-full
                                text-gray-500 dark:text-slate-400
-                               hover:text-gray-900 dark:hover:text-white
-                               hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
+                               hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
               <Bell size={16} />
               <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-500 rounded-full ring-1 ring-white dark:ring-[#0F172A]" />
             </button>
 
-            {/* User avatar + dropdown */}
-            <div className="relative" ref={userRef}>
+            {/* Hamburger (mobile / < xl) */}
+            <button onClick={() => setMobileOpen(true)}
+              className="xl:hidden w-8 h-8 flex items-center justify-center rounded-full
+                         text-gray-500 dark:text-slate-400
+                         hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
+              <Menu size={18} />
+            </button>
+
+            {/* User chip — the contrasting white pill from the reference design */}
+            <div className="relative ml-1" ref={userRef}>
               <button onClick={() => setUserMenuOpen(v => !v)}
-                className="flex items-center gap-2 p-1 rounded-xl hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-400 to-violet-600
-                                flex items-center justify-center text-white font-bold text-[13px] shadow-sm shrink-0">
+                className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-gray-100 dark:bg-white hover:bg-gray-200 dark:hover:bg-gray-100 transition-all">
+                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-400 to-violet-600
+                                flex items-center justify-center text-white font-bold text-xs shrink-0">
                   {(user?.full_name || 'A').charAt(0).toUpperCase()}
                 </div>
-                <div className="hidden xl:block text-left">
-                  <p className="text-[13px] font-semibold text-gray-900 dark:text-white leading-none">{user?.full_name?.split(' ')[0]}</p>
-                  <p className="text-[10px] text-gray-400 dark:text-slate-400 capitalize mt-0.5">{user?.role?.replace('_', ' ')}</p>
-                </div>
-                <ChevronDown size={12} className={clsx('text-gray-400 dark:text-slate-500 transition-transform duration-200 hidden xl:block', userMenuOpen && 'rotate-180')} />
+                <span className="hidden sm:block text-[13px] font-semibold text-gray-900 whitespace-nowrap">
+                  {user?.full_name?.split(' ')[0]}
+                </span>
+                <ChevronDown size={12} className={clsx('text-gray-400 transition-transform duration-200 hidden sm:block', userMenuOpen && 'rotate-180')} />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 top-[calc(100%+8px)] w-52 z-[100] animate-scale-in
+                <div className="absolute right-0 top-[calc(100%+10px)] w-52 z-[100] animate-scale-in
                                 bg-white dark:bg-slate-900 rounded-2xl overflow-hidden
                                 shadow-dropdown border border-slate-100 dark:border-slate-800">
                   <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
@@ -312,6 +359,20 @@ export default function TopNav() {
                     )}
                   </div>
                   <div className="py-1">
+                    {canSwitchToAdmin && (
+                      <button onClick={handleSwitchToAdmin}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium
+                                   text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                        <ArrowLeftRight size={15} /> Switch to Admin Panel
+                      </button>
+                    )}
+                    {canManageAccess && (
+                      <Link to="/user-access" onClick={() => setUserMenuOpen(false)}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium
+                                   text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                        <Settings size={15} /> User Menu Access
+                      </Link>
+                    )}
                     <button onClick={handleLogout}
                       className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-medium
                                  text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
@@ -321,18 +382,9 @@ export default function TopNav() {
                 </div>
               )}
             </div>
-
-            {/* Hamburger (mobile / < xl) */}
-            <button onClick={() => setMobileOpen(true)}
-              className="xl:hidden w-8 h-8 flex items-center justify-center rounded-xl
-                         text-gray-500 dark:text-slate-400
-                         hover:text-gray-900 dark:hover:text-white
-                         hover:bg-gray-100 dark:hover:bg-white/10 transition-all">
-              <Menu size={18} />
-            </button>
           </div>
-        </div>
-      </nav>
+        </nav>
+      </div>
 
       <MobileDrawer
         open={mobileOpen} onClose={() => setMobileOpen(false)}

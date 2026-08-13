@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Edit2, Trash2, ChevronDown, ChevronRight, Check, X, Loader2, AlertTriangle } from 'lucide-react'
+import { Plus, Edit, Trash2, ChevronDown, ChevronRight, Check, X, Loader2, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { studentApi } from '../../services/api'
 
@@ -68,8 +68,8 @@ function SectionRow({ section, classId }) {
       </div>
       {!editing && !confirming && (
         <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button onClick={() => setEditing(true)} className="p-1 hover:bg-blue-50 rounded text-blue-500"><Edit2 size={13} /></button>
-          <button onClick={() => setConfirming(true)} className="p-1 hover:bg-red-50 rounded text-red-400"><Trash2 size={13} /></button>
+          <button onClick={() => setEditing(true)} title="Edit" className="p-1 hover:bg-blue-50 rounded text-blue-600"><Edit size={13} /></button>
+          <button onClick={() => setConfirming(true)} title="Delete" className="p-1 hover:bg-red-50 rounded text-red-500"><Trash2 size={13} /></button>
         </div>
       )}
       {confirming && (
@@ -165,8 +165,8 @@ function ClassCard({ cls }) {
 
           {!editingName && !confirming && (
             <div className="flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
-              <button onClick={() => setEditingName(true)} className="p-1.5 hover:bg-blue-50 rounded-lg text-blue-500" title="Rename class"><Edit2 size={14} /></button>
-              <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400" title="Delete class"><Trash2 size={14} /></button>
+              <button onClick={() => setEditingName(true)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Rename class"><Edit size={14} /></button>
+              <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete class"><Trash2 size={14} /></button>
             </div>
           )}
           {confirming && (

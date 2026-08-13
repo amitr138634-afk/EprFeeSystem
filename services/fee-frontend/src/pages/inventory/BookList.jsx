@@ -4,10 +4,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  BookOpen, Plus, Pencil, Trash2, Eye, Search, X, Save,
+  BookOpen, Plus, Edit, Trash2, Eye, Search, X, Save,
   ImageOff, RefreshCw,
 } from 'lucide-react'
 import { inventoryApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => (Array.isArray(r.data) ? r.data : (r.data?.results ?? []))
 
@@ -350,8 +351,8 @@ export default function BookList() {
                   <td className="text-center">
                     <div className="flex items-center justify-center gap-1">
                       <button onClick={() => setViewBook(b)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-500" title="View"><Eye size={14} /></button>
-                      <button onClick={() => setFormBook(b)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-500" title="Edit"><Pencil size={14} /></button>
-                      <button onClick={() => { if (window.confirm(`Delete "${b.title}"?`)) deleteMutation.mutate(b.id) }} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-gray-500 hover:text-red-600" title="Delete"><Trash2 size={14} /></button>
+                      <button onClick={() => setFormBook(b)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                      <button onClick={async () => { if (await confirmDelete(`"${b.title}" will be permanently deleted.`)) deleteMutation.mutate(b.id) }} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { History, Eye, Printer, Trash2, RotateCcw } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const inr = (v) => `₹${Number(v || 0).toLocaleString('en-IN')}`
@@ -49,8 +50,8 @@ export default function UniformSaleHistory() {
     onError: (e) => toast.error(e.response?.data?.detail || 'Failed to cancel invoice'),
   })
 
-  const handleDelete = (sale) => {
-    if (confirm(`Cancel invoice ${sale.receipt_no}? This will restore stock for all items. This cannot be undone.`)) {
+  const handleDelete = async (sale) => {
+    if (await confirmDelete(`Invoice ${sale.receipt_no} will be cancelled and stock restored for all items. This cannot be undone.`, { title: 'Cancel this invoice?', confirmButtonText: 'Yes, cancel it' })) {
       cancelMutation.mutate(sale.id)
     }
   }
@@ -128,7 +129,7 @@ export default function UniformSaleHistory() {
                       <button onClick={() => navigate(`/fees/uniforms/returns?sale_id=${sale.id}`)} className="btn-icon" title="Return"><RotateCcw size={14} /></button>
                     )}
                     {isAdmin && sale.status !== 'cancelled' && (
-                      <button onClick={() => handleDelete(sale)} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete / Cancel"><Trash2 size={14} /></button>
+                      <button onClick={() => handleDelete(sale)} className="btn-icon-delete" title="Delete / Cancel"><Trash2 size={14} /></button>
                     )}
                   </div>
                 </td>

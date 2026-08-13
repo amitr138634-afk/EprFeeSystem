@@ -3,22 +3,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Search, User, Users2 } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
-import useAuthStore from '../../store/authStore'
+import Dropdown from '../../components/common/Dropdown'
 
 const listOf = (r) => r.data.results || r.data
 
 export default function StudentListReport() {
   const navigate = useNavigate()
-  const activeSession = useAuthStore(s => s.currentSession?.session_year) || ''
-  const [session, setSession] = useState(activeSession)
   const [className, setClassName] = useState('')
   const [section, setSection] = useState('')
   const [search, setSearch] = useState('')
 
-  const { data: sessions = [] } = useQuery({
-    queryKey: ['sessions-student-list'],
-    queryFn: () => masterApi.sessions().then(listOf),
-  })
   const { data: classes = [] } = useQuery({
     queryKey: ['classes-student-list'],
     queryFn: () => masterApi.classes().then(listOf),
@@ -28,8 +22,9 @@ export default function StudentListReport() {
     queryFn: () => masterApi.getSectionMaster().then(listOf),
   })
 
+  // No session param — the backend defaults to the active session on its own
+  // (StudentListReportView falls back to current_session_year()).
   const params = {
-    ...(session && { session }),
     ...(className && { class_name: className }),
     ...(section && { section }),
     ...(search && { search }),
@@ -46,32 +41,27 @@ export default function StudentListReport() {
         <div className="page-icon"><Users2 size={20} /></div>
         <div>
           <h1 className="page-title">Student List</h1>
-          <p className="page-sub">Active students — filter by class, section, and session</p>
+          <p className="page-sub">Active students — filter by class and section</p>
         </div>
       </div>
 
       <div className="card p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div>
-            <label className="form-label">Session</label>
-            <select className="form-select" value={session} onChange={e => setSession(e.target.value)}>
-              <option value="">All Sessions</option>
-              {sessions.map(s => <option key={s.id} value={s.session_year}>{s.session_year}</option>)}
-            </select>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <label className="form-label">Class</label>
-            <select className="form-select" value={className} onChange={e => setClassName(e.target.value)}>
-              <option value="">All Classes</option>
-              {classes.map(c => <option key={c.id} value={c.id}>{c.class_name}</option>)}
-            </select>
+            <Dropdown
+              value={className}
+              onChange={setClassName}
+              options={[{ value: '', label: 'All Classes' }, ...classes.map(c => ({ value: c.id, label: c.class_name }))]}
+            />
           </div>
           <div>
             <label className="form-label">Section</label>
-            <select className="form-select" value={section} onChange={e => setSection(e.target.value)}>
-              <option value="">All Sections</option>
-              {sections.map(s => <option key={s.id} value={s.id}>{s.section}</option>)}
-            </select>
+            <Dropdown
+              value={section}
+              onChange={setSection}
+              options={[{ value: '', label: 'All Sections' }, ...sections.map(s => ({ value: s.id, label: s.section }))]}
+            />
           </div>
           <div>
             <label className="form-label">Search</label>
@@ -81,11 +71,6 @@ export default function StudentListReport() {
             </div>
           </div>
         </div>
-      </div>
-
-      <div className="stat-card max-w-xs">
-        <p className="stat-label">Students Found</p>
-        <p className="stat-value">{rows.length}</p>
       </div>
 
       <div className="table-container">

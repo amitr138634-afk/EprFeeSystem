@@ -50,17 +50,21 @@ TREE = [
         ]},
     ]},
     {'code': 'academics', 'label': 'Academics', 'children': [
-        {'code': 'academics.student_notice', 'label': 'Student Notice', 'url_path': '/academics/student-notice'},
-        {'code': 'academics.staff_notice', 'label': 'Staff Notice', 'url_path': '/academics/staff-notice'},
         {'code': 'academics.datesheet', 'label': 'Date Sheet', 'url_path': '/academics/datesheet'},
         {'code': 'academics.study_material', 'label': 'Study Material', 'url_path': '/academics/study-material'},
-        {'code': 'academics.newsfeed_create', 'label': 'Create Newsfeed', 'url_path': '/academics/newsfeed/create'},
-        {'code': 'academics.newsfeed_list', 'label': 'Newsfeed', 'url_path': '/academics/newsfeed'},
         {'code': 'academics.event_calendar', 'label': 'Event Calendar', 'url_path': '/academics/event-calendar'},
-    ]},
-    {'code': 'homework', 'label': 'Homework', 'children': [
-        {'code': 'homework.create', 'label': 'Create Homework', 'url_path': '/academics/homework/create'},
-        {'code': 'homework.view', 'label': 'View Homework', 'url_path': '/academics/homework/report'},
+        {'code': 'academics.notices', 'label': 'Notices', 'children': [
+            {'code': 'academics.student_notice', 'label': 'Student Notice', 'url_path': '/academics/student-notice'},
+            {'code': 'academics.staff_notice', 'label': 'Staff Notice', 'url_path': '/academics/staff-notice'},
+        ]},
+        {'code': 'academics.newsfeed', 'label': 'Newsfeed', 'children': [
+            {'code': 'academics.newsfeed_create', 'label': 'Create Newsfeed', 'url_path': '/academics/newsfeed/create'},
+            {'code': 'academics.newsfeed_list', 'label': 'Newsfeed', 'url_path': '/academics/newsfeed'},
+        ]},
+        {'code': 'academics.homework', 'label': 'Homework', 'children': [
+            {'code': 'homework.create', 'label': 'Create Homework', 'url_path': '/academics/homework/create'},
+            {'code': 'homework.view', 'label': 'View Homework', 'url_path': '/academics/homework/report'},
+        ]},
     ]},
     {'code': 'masters', 'label': 'Masters', 'children': [
         {'code': 'masters.grade_scale', 'label': 'Grade Scale', 'url_path': '/academics/grade-scale'},
@@ -130,11 +134,6 @@ TREE = [
             {'code': 'library.reports.lost', 'label': 'Lost Books', 'url_path': '/library/reports/lost'},
             {'code': 'library.reports.popular', 'label': 'Popular Books', 'url_path': '/library/reports/popular'},
             {'code': 'library.reports.member_history', 'label': 'Member History', 'url_path': '/library/reports/member-history'},
-        ]},
-    ]},
-    {'code': 'administration', 'label': 'Administration', 'children': [
-        {'code': 'administration.salary', 'label': 'Salary', 'children': [
-            {'code': 'administration.salary.detail', 'label': 'Salary Detail', 'url_path': '/administration/salary-detail'},
         ]},
     ]},
 ]

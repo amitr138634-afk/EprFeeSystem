@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus, ToggleLeft, ToggleRight, Building2, Pencil, ShieldCheck } from 'lucide-react'
+import { UserPlus, ToggleLeft, ToggleRight, Building2, Edit, ShieldCheck } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { authApi, schoolApi } from '../../services/api'
 
@@ -75,11 +75,20 @@ export default function UserList() {
                     {u.role === 'super_admin' ? <span className="badge badge-blue">Super Admin</span> : <PanelBadges panels={u.panels} />}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {u.role === 'super_admin'
-                      ? <span className="text-gray-400">—</span>
-                      : (u.can_manage_access
-                          ? <span className="inline-flex items-center gap-1 text-green-600 text-xs font-medium"><ShieldCheck size={14} /> Yes</span>
-                          : <span className="text-gray-400 text-xs">No</span>)}
+                    {u.role === 'super_admin' ? (
+                      <span className="text-gray-400">—</span>
+                    ) : !u.admin_can_manage_access && !u.fees_can_manage_access ? (
+                      <span className="text-gray-400 text-xs">No</span>
+                    ) : (
+                      <div className="flex items-center justify-center gap-2 text-xs font-medium">
+                        {u.admin_can_manage_access && (
+                          <span className="inline-flex items-center gap-1 text-green-600"><ShieldCheck size={14} /> Admin</span>
+                        )}
+                        {u.fees_can_manage_access && (
+                          <span className="inline-flex items-center gap-1 text-amber-600"><ShieldCheck size={14} /> Fees</span>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-center">
                     {u.role === 'super_admin' ? (
@@ -95,8 +104,8 @@ export default function UserList() {
                   <td className="px-4 py-3">
                     {u.role !== 'super_admin' && (
                       <button onClick={() => navigate(`/users/edit/${u.id}`)} title="Edit user"
-                        className="p-1.5 hover:bg-blue-50 rounded text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Pencil size={15} />
+                        className="p-1.5 hover:bg-blue-50 rounded text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Edit size={14} />
                       </button>
                     )}
                   </td>

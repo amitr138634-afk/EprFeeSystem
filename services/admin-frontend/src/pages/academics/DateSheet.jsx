@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, Save, X, CalendarDays, Search } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X, CalendarDays, Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentApi, timetableApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 const today = () => new Date().toISOString().split('T')[0]
@@ -65,7 +66,7 @@ export default function DateSheet() {
     saveMut.mutate(payload)
   }
 
-  const onDelete = (id) => { if (window.confirm('Delete this date sheet record?')) delMut.mutate(id) }
+  const onDelete = async (id) => { if (await confirmDelete('This date sheet record will be permanently deleted.')) delMut.mutate(id) }
 
   const classNames = useMemo(() => classes.map(c => c.class_name), [classes])
 
@@ -161,8 +162,8 @@ export default function DateSheet() {
                 <td className="max-w-[280px] truncate" title={r.syllabus}>{r.syllabus || '—'}</td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => onEdit(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => onEdit(r)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => onDelete(r.id)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

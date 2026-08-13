@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Edit2, Trash2, X, Check } from 'lucide-react'
+import { Plus, Edit, Trash2, X, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { timetableApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const EMPTY_FORM = { name: '', code: '', type: 'core' }
 
@@ -189,12 +190,12 @@ export default function SubjectMaster() {
                             onClick={() => startEdit(s)}
                             title="Edit"
                           >
-                            <Edit2 size={14} />
+                            <Edit size={14} />
                           </button>
                           <button
                             className="p-1.5 hover:bg-red-50 rounded text-red-500"
-                            onClick={() => {
-                              if (window.confirm(`Delete subject "${s.name}"?`)) deleteMutation.mutate(s.id)
+                            onClick={async () => {
+                              if (await confirmDelete(`Subject "${s.name}" will be permanently deleted.`)) deleteMutation.mutate(s.id)
                             }}
                             title="Delete"
                           >

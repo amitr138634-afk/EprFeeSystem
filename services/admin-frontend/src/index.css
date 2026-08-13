@@ -8,6 +8,18 @@
   body { @apply font-sans bg-gray-50 text-gray-900; }
 }
 
+/* Keeps an element scrollable (wheel/trackpad/touch still work) while
+   hiding the visible scrollbar track — used for the TopNav mega-menu
+   dropdowns so a tall menu (e.g. Attendance) caps at a fixed height instead
+   of running off the bottom of the viewport. */
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
 @layer components {
 
   /* ── Buttons ─────────────────────────────────────────────────────── */

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { staffApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function ShiftMaster() {
   const qc = useQueryClient()
@@ -104,7 +105,7 @@ export default function ShiftMaster() {
                 <td>
                   <div className="flex gap-1">
                     <button onClick={() => openEdit(d)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={14}/></button>
-                    <button onClick={() => { if(confirm('Delete?')) deleteMutation.mutate(d.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14}/></button>
+                    <button onClick={async () => { if (await confirmDelete('This shift will be permanently deleted.')) deleteMutation.mutate(d.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14}/></button>
                   </div>
                 </td>
               </tr>

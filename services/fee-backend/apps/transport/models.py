@@ -87,6 +87,13 @@ class Route(models.Model):
     vehicle = models.ForeignKey(Vehicle, on_delete=models.SET_NULL, null=True, blank=True)
     is_active = models.BooleanField(default=True)
     session = models.CharField(max_length=20, blank=True)
+    # Teaching staff assigned as this route's incharge — plain list of
+    # StaffProxy ids (fees.StaffProxy is a managed=False mirror of the same
+    # shared `staff` table, so no real FK across it; same loose-id convention
+    # as student_id/stu_id elsewhere). Drives the Teacher App's Transport
+    # Attendance menu: a teacher only sees routes whose incharge_staff_ids
+    # contains their own staff_id.
+    incharge_staff_ids = models.JSONField(default=list, blank=True)
 
     class Meta:
         db_table = 'routes'

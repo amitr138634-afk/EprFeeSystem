@@ -8,6 +8,29 @@
   body { @apply font-sans bg-gray-50 text-gray-900 dark:bg-slate-950 dark:text-slate-100; }
 }
 
+/* Keeps an element scrollable while hiding the visible scrollbar track. */
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Row-action icon buttons (table Edit/Delete). .btn-icon is the neutral
+   base for other icon-only actions (print, toggle, etc); -edit/-delete
+   are the colored variants used for Edit and Delete specifically, kept
+   identical across every table in the app. */
+.btn-icon {
+  @apply inline-flex items-center justify-center p-1.5 rounded-lg text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors;
+}
+.btn-icon-edit {
+  @apply inline-flex items-center justify-center p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors;
+}
+.btn-icon-delete {
+  @apply inline-flex items-center justify-center p-1.5 rounded-lg text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors;
+}
+
 @layer components {
 
   /* ── Buttons ─────────────────────────────────────────────────────── */
@@ -71,21 +94,53 @@
   .badge-purple { @apply badge bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300; }
 
   /* ── Table ───────────────────────────────────────────────────────── */
-  .table-container { @apply card overflow-hidden; }
+  /* Bounded height + internal scroll (both axes) is the only way to get a
+     truly sticky header together with horizontal scroll-when-needed: a
+     wrapper with overflow-x:auto forces overflow-y to compute to 'auto' too
+     (CSS overflow-pairing rule), which makes THAT wrapper — not the page —
+     the sticky containing block. Tried letting the page scroll instead
+     (overflow-x-auto only, no max-height) and confirmed via measurement
+     that the header no longer stuck at all, it just scrolled away with the
+     page. A short table never shows a scrollbar (nothing to overflow); a
+     long one scrolls within this box instead of stretching the page. */
+  .table-container { @apply card overflow-auto max-h-[70vh] table-scroll; }
   .data-table       { @apply w-full text-sm; }
-  .data-table thead tr { @apply border-b border-gray-200 bg-gray-50 dark:border-slate-800 dark:bg-slate-800/50; }
+  .data-table thead tr { @apply border-b border-gray-200 bg-gray-50 dark:border-slate-800 dark:bg-slate-800; }
   .data-table thead th {
-    @apply px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap
-           dark:text-slate-400;
+    @apply sticky top-0 z-10 px-4 py-2.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap
+           bg-gray-50 dark:bg-slate-800 dark:text-slate-400;
   }
   .data-table tbody tr {
     @apply border-b border-gray-100 hover:bg-gray-50 transition-colors duration-100
            dark:border-slate-800 dark:hover:bg-slate-800/50;
   }
-  .data-table tbody td { @apply px-4 py-3 text-gray-700 dark:text-slate-300; }
+  .data-table tbody td { @apply px-4 py-2.5 text-gray-700 dark:text-slate-300; }
+
+  /* Slim, light scrollbar for table containers — visible (not hidden) but
+     unobtrusive; shows only on the axis that actually overflows since the
+     container has no explicit width/height beyond its content + max-h. */
+  .table-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(203 213 225) transparent; /* slate-300 */
+  }
+  .table-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .table-scroll::-webkit-scrollbar-track { background: transparent; }
+  .table-scroll::-webkit-scrollbar-thumb { background-color: rgb(203 213 225); border-radius: 9999px; }
+  .table-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(148 163 184); }
+  :root.dark .table-scroll { scrollbar-color: rgb(71 85 105) transparent; }
+  :root.dark .table-scroll::-webkit-scrollbar-thumb { background-color: rgb(71 85 105); }
+  :root.dark .table-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(100 116 139); }
 
   /* ── Page header ─────────────────────────────────────────────────── */
-  .page-header { @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6; }
+  .page-header {
+    @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6
+           bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800
+           shadow-sm hover:shadow-md px-5 py-4 sm:px-6 sm:py-5 transition-shadow duration-300;
+  }
+  .page-icon {
+    @apply w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 text-white
+           flex items-center justify-center shadow-sm shrink-0;
+  }
   .page-title  { @apply text-xl font-bold text-gray-900 dark:text-white; }
   .page-sub    { @apply text-sm text-gray-500 mt-0.5 dark:text-slate-400; }
 

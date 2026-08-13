@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, Save, X, Building2 } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X, Building2 } from 'lucide-react'
 import { transportApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const emptyForm = { name: '', route: '', order: 0, monthly_fee: '', pickup_time: '', drop_time: '' }
@@ -131,8 +132,8 @@ export default function StopMasterPage() {
                 <td className="text-gray-500">{s.pickup_time || '—'} / {s.drop_time || '—'}</td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => handleEdit(s)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => { if (window.confirm('Delete this stop?')) deleteMutation.mutate(s.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => handleEdit(s)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This stop will be permanently deleted.')) deleteMutation.mutate(s.id) }} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

@@ -68,7 +68,8 @@ export default function Login() {
         { access: res.data.access, refresh: res.data.refresh },
         res.data.current_session,
         res.data.menus || [],
-        !!res.data.can_manage_access
+        !!res.data.can_manage_access,
+        res.data.panels || []
       )
       notify.success(`Welcome back, ${res.data.user.full_name}!`, { title: 'Signed in' })
       navigate('/')

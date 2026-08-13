@@ -92,6 +92,7 @@ export const rbacApi = {
   saveSchoolActiveMenus:(data) => api.put('/rbac-tenant/school-active-menus/', data),
   userMenuOverrides:    (userId, params) => api.get(`/rbac-tenant/users/${userId}/menu-overrides/`, { params }),
   setUserMenuOverride:  (userId, data) => api.put(`/rbac-tenant/users/${userId}/menu-overrides/`, data),
+  panelUsers:           (params) => api.get('/rbac-tenant/panel-users/', { params }),
 }
 
 export const schoolApi = {

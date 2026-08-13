@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  BookMarked, Layers, FileText, Plus, Pencil, Trash2, Save, X, Search,
+  BookMarked, Layers, FileText, Plus, Edit, Trash2, Save, X, Search,
   Paperclip, Image as ImageIcon, Video, Eye,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentApi } from '../../services/api'
 import RichText from '../../components/common/RichText'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 
@@ -43,7 +44,7 @@ function ChaptersTab({ classes }) {
   const selectClass = (id) => { const c = classes.find(x => String(x.id) === String(id)); setForm(f => ({ ...f, classId: id, className: c?.class_name || '', subject: '' })) }
   const onEdit = (r) => { const c = classes.find(x => x.class_name === r.class_name); setForm({ classId: c?.id || '', className: r.class_name, subject: r.subject, name: r.name }); setEditId(r.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const onSubmit = (e) => { e.preventDefault(); if (!form.className || !form.subject || !form.name.trim()) { toast.error('Class, Subject and Chapter Name are required'); return } saveMut.mutate({ class_name: form.className, subject: form.subject, name: form.name.trim() }) }
-  const onDelete = (id) => { if (window.confirm('Delete this chapter? Its study materials will also be removed.')) delMut.mutate(id) }
+  const onDelete = async (id) => { if (await confirmDelete('This chapter and its study materials will be permanently removed.')) delMut.mutate(id) }
 
   return (
     <div className="space-y-6">
@@ -100,8 +101,8 @@ function ChaptersTab({ classes }) {
                 <td className="text-center"><span className="badge badge-gray">{r.material_count}</span></td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => onEdit(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => onEdit(r)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => onDelete(r.id)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>
@@ -174,7 +175,7 @@ function MaterialsTab({ classes }) {
     setPdf(null); setImg(null); setEditId(r.id); window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const onSubmit = (e) => { e.preventDefault(); if (!form.chapterId || !form.title.trim()) { toast.error('Class, Subject, Chapter and Title are required'); return } saveMut.mutate() }
-  const onDelete = (id) => { if (window.confirm('Delete this study material?')) delMut.mutate(id) }
+  const onDelete = async (id) => { if (await confirmDelete('This study material will be permanently deleted.')) delMut.mutate(id) }
 
   return (
     <div className="space-y-6">
@@ -299,8 +300,8 @@ function MaterialsTab({ classes }) {
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
                     <button onClick={() => setViewing(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-green-700" title="View"><Eye size={14} /></button>
-                    <button onClick={() => onEdit(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => onEdit(r)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => onDelete(r.id)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

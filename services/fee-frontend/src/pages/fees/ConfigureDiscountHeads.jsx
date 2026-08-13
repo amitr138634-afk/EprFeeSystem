@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Percent, Plus, Pencil, Trash2, Save, X } from 'lucide-react'
+import { Percent, Plus, Edit, Trash2, Save, X } from 'lucide-react'
 import { feeApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 
@@ -176,8 +177,8 @@ export default function ConfigureDiscountHeads() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => openEdit(cat)} className="btn-icon"><Pencil size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this discount category?')) deleteMutation.mutate(cat.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>
+                    <button onClick={() => openEdit(cat)} className="btn-icon-edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This discount category will be permanently deleted.')) deleteMutation.mutate(cat.id) }} className="btn-icon-delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

@@ -83,7 +83,6 @@ import BulkMarks from './pages/cce/BulkMarks'
 import RemarkMaster from './pages/cce/RemarkMaster'
 import SignatureMaster from './pages/cce/SignatureMaster'
 import OnlineClasses from './pages/cce/OnlineClasses'
-import SalaryDetail from './pages/administration/SalaryDetail'
 
 // School Admin — CCE / Subject Allocation
 import ClassAllocation from './pages/cce/ClassAllocation'
@@ -135,6 +134,11 @@ export default function App() {
   const initAuth = useAuthStore((s) => s.initAuth)
   const refreshMenus = useAuthStore((s) => s.refreshMenus)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  // Cross-panel switch (?access=&refresh= from the other panel) is adopted
+  // in authStore.js at module load time, not here — PrivateRoute reads
+  // isAuthenticated synchronously on the very first render, before this
+  // effect could ever run. By the time initAuth() runs below, the new
+  // tokens are already in localStorage and the URL already stripped.
   useEffect(() => { initAuth() }, [initAuth])
   // Keep the nav fresh after reload / role / override changes.
   useEffect(() => { if (isAuthenticated) refreshMenus() }, [isAuthenticated, refreshMenus])
@@ -203,7 +207,6 @@ export default function App() {
         <Route path="cce/remarks"         element={<SR roles={ADMIN_ONLY}><RemarkMaster /></SR>} />
         <Route path="cce/signatures"      element={<SR roles={ADMIN_ONLY}><SignatureMaster /></SR>} />
         <Route path="cce/online-classes"  element={<SR roles={ADMIN_ONLY}><OnlineClasses /></SR>} />
-        <Route path="administration/salary-detail" element={<SR roles={ADMIN_ONLY}><SalaryDetail /></SR>} />
 
         {/* ── CCE — Subject Allocation ─────────────────────────────── */}
         <Route path="cce/class-allocation"   element={<SR roles={ADMIN_ONLY}><ClassAllocation /></SR>} />

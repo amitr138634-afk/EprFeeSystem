@@ -3,7 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { feeApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, Save, X, Tags } from 'lucide-react'
+import { Plus, Pencil, Edit, Trash2, Save, X, Tags } from 'lucide-react'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function FeeHeads() {
   const queryClient = useQueryClient()
@@ -90,8 +91,8 @@ export default function FeeHeads() {
     else createMutation.mutate(formData)
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this fee heads record?')) deleteMutation.mutate(id)
+  const handleDelete = async (id) => {
+    if (await confirmDelete('This fee heads record will be permanently deleted.')) deleteMutation.mutate(id)
   }
 
   return (
@@ -197,8 +198,8 @@ export default function FeeHeads() {
                   </td>
                   <td className="text-center">
                     <div className="flex items-center justify-center gap-1">
-                      <button onClick={() => handleEdit(head)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
-                      <button onClick={() => handleDelete(head.id)} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                      <button onClick={() => handleEdit(head)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                      <button onClick={() => handleDelete(head.id)} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

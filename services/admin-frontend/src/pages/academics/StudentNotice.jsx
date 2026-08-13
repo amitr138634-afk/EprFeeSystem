@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Pencil, Trash2, Save, X, Megaphone, Search, Eye, Paperclip } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X, Megaphone, Search, Eye, Paperclip } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 const today = () => new Date().toISOString().split('T')[0]
@@ -92,13 +93,13 @@ export default function StudentNotice() {
     saveMut.mutate()
   }
 
-  const onDelete = (id) => { if (window.confirm('Delete this notice?')) delMut.mutate(id) }
+  const onDelete = async (id) => { if (await confirmDelete('This notice will be permanently deleted.')) delMut.mutate(id) }
 
   const toggleSelect = (id) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const toggleSelectAll = () => setSelectedIds(prev => prev.length === rows.length ? [] : rows.map(r => r.id))
-  const onBulkDelete = () => {
+  const onBulkDelete = async () => {
     if (selectedIds.length === 0) return
-    if (window.confirm(`Delete ${selectedIds.length} selected notice(s)?`)) bulkDelMut.mutate(selectedIds)
+    if (await confirmDelete(`${selectedIds.length} selected notice(s) will be permanently deleted.`)) bulkDelMut.mutate(selectedIds)
   }
 
   return (
@@ -212,8 +213,8 @@ export default function StudentNotice() {
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
                     {r.attachment_url && <a href={r.attachment_url} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-green-700" title="View"><Eye size={14} /></a>}
-                    <button onClick={() => onEdit(r)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => onDelete(r.id)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => onEdit(r)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => onDelete(r.id)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

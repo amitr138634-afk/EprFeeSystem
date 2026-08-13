@@ -41,6 +41,7 @@ import PromoteStudent from './pages/students/PromoteStudent'
 import DemoteStudent from './pages/students/DemoteStudent'
 import SearchStudent from './pages/students/SearchStudent'
 import DynamicReport from './pages/students/DynamicReport'
+import StudentEditMaster from './pages/students/StudentEditMaster'
 import IDCard from './pages/students/IDCard'
 import IDCardPrint from './pages/students/IDCardPrint'
 import ClasswiseStrength from './pages/students/ClasswiseStrength'
@@ -65,9 +66,11 @@ import AddShortLeave from './pages/frontdesk/AddShortLeave'
 import ShortLeaveList from './pages/frontdesk/ShortLeaveList'
 import ChangeSection from './pages/students/ChangeSection'
 import SalaryDetail from './pages/administration/SalaryDetail'
+import DailyExpense from './pages/administration/DailyExpense'
 import GenerateSalary from './pages/administration/GenerateSalary'
 import BankLetter from './pages/administration/BankLetter'
 import BankLetterPrint from './pages/administration/BankLetterPrint'
+import UserMenuAccess from './pages/administration/UserMenuAccess'
 import ClassMaster from './pages/masters/ClassMaster'
 import SectionMaster from './pages/masters/SectionMaster'
 import SecMaster from './pages/masters/SecMaster'
@@ -138,7 +141,14 @@ export default function App() {
   const initAuth = useAuthStore((s) => s.initAuth)
   const refreshMenus = useAuthStore((s) => s.refreshMenus)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  useEffect(() => { initAuth() }, [initAuth])
+  // Cross-panel switch (?access=&refresh= from the other panel) is adopted
+  // in authStore.js at module load time, not here — PrivateRoute reads
+  // isAuthenticated synchronously on the very first render, before this
+  // effect could ever run. By the time initAuth() runs below, the new
+  // tokens are already in localStorage and the URL already stripped.
+  useEffect(() => {
+    initAuth()
+  }, [initAuth])
   useEffect(() => { if (isAuthenticated) refreshMenus() }, [isAuthenticated, refreshMenus])
 
   return (
@@ -246,7 +256,7 @@ export default function App() {
         <Route path="students/admit-card/print"   element={<AdmitCardPrint />} />
         <Route path="students/id-card"            element={<IDCard />} />
         <Route path="students/id-card/print"      element={<IDCardPrint />} />
-        <Route path="students/edit-master"        element={<CS title="Student Edit Master" />} />
+        <Route path="students/edit-master"        element={<StudentEditMaster />} />
         <Route path="students/change-section"     element={<ChangeSection />} />
         <Route path="students/sibling"            element={<CreateSibling />} />
         <Route path="students/promote"            element={<PromoteStudent />} />
@@ -310,9 +320,11 @@ export default function App() {
 
         {/* ── Administration ─────────────────────────────────────── */}
         <Route path="administration/salary-detail"    element={<SalaryDetail />} />
+        <Route path="administration/daily-expense"    element={<DailyExpense />} />
         <Route path="administration/generate-salary"  element={<GenerateSalary />} />
         <Route path="administration/bank-letter"      element={<BankLetter />} />
         <Route path="administration/bank-letter/print" element={<BankLetterPrint />} />
+        <Route path="user-access" element={<UserMenuAccess />} />
       </Route>
     </Routes>
   )

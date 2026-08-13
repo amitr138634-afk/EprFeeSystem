@@ -162,6 +162,9 @@ TREE = [
             {'code': 'administration.salary.generate', 'label': 'Generate Salary', 'url_path': '/administration/generate-salary'},
             {'code': 'administration.salary.bankletter', 'label': 'Bank Letter', 'url_path': '/administration/bank-letter'},
         ]},
+        {'code': 'administration.accounting', 'label': 'Accounting', 'children': [
+            {'code': 'administration.accounting.daily_expense', 'label': 'Daily Expense', 'url_path': '/administration/daily-expense'},
+        ]},
     ]},
     {'code': 'certificates', 'label': 'Certificates', 'children': [
         {'code': 'certificates.character', 'label': 'Character Certificate', 'url_path': '/certificates/character'},

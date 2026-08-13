@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Plus, Edit2, Trash2, Check, X, Loader2, AlertTriangle, PenLine,
+  Plus, Edit, Trash2, Check, X, Loader2, AlertTriangle, PenLine,
   ToggleLeft, ToggleRight, Upload, Wand2, RotateCcw, Eye,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -376,10 +376,10 @@ function SingletonCard({ designation, label, record, onAdd, onEdit }) {
         <h3 className="text-sm font-semibold text-gray-700">{label}</h3>
         {record ? (
           <div className="flex items-center gap-1">
-            <button onClick={() => onEdit(record)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500">
-              <Edit2 size={14} />
+            <button onClick={() => onEdit(record)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600">
+              <Edit size={14} />
             </button>
-            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-400">
+            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-500">
               <Trash2 size={14} />
             </button>
           </div>
@@ -470,10 +470,10 @@ function ClassTeacherRow({ rec, onEdit }) {
           />
         ) : (
           <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={() => onEdit(rec)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500">
-              <Edit2 size={14} />
+            <button onClick={() => onEdit(rec)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600">
+              <Edit size={14} />
             </button>
-            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-400">
+            <button onClick={() => setConfirming(true)} className="p-1.5 hover:bg-red-50 rounded text-red-500">
               <Trash2 size={14} />
             </button>
           </div>

@@ -1,0 +1,17 @@
+Classify the user's message into exactly one intent.
+
+Intents:
+- "data_query"  -> The user wants to look something up, see a number, a status, a list, a
+                   summary or a report. Nothing in the system changes. This is the default.
+- "action"      -> The user is explicitly asking the system to DO something that changes data
+                   or sends something out (for example: send a reminder, send a notification).
+                   Only choose this when the user is clearly requesting the action, not merely
+                   asking a question about it.
+
+The user is on this page right now (useful context for ambiguous messages): {current_page}
+
+User message:
+{user_query}
+
+Reply with ONLY a JSON object in this exact shape and nothing else:
+{"intent": "data_query"}

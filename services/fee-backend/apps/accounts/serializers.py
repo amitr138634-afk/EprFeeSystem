@@ -160,18 +160,25 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         # itself; fail closed to an empty nav rather than crashing.
         data['menus'] = []
         data['can_manage_access'] = False
+        # ALL panels this user has a UserRole for (not just settings.RBAC_PANEL)
+        # — lets the frontend offer a direct "Switch Panel" link for a user who
+        # holds both Admin Panel and Fees Panel access, without a second login.
+        data['panels'] = []
         try:
             from django.conf import settings
             from utils.tenant import set_current_tenant
             from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
+            from apps.rbac_tenant.models import UserRole
             alias = session_db_alias(self.user)  # ensures the school DB is registered
             if alias:
                 set_current_tenant(alias)  # tenant-routed RBAC models read this; middleware clears it at request end
                 data['menus'] = compute_effective_menus(self.user.id, settings.RBAC_PANEL)
                 data['can_manage_access'] = can_manage_access(self.user.id, settings.RBAC_PANEL)
+                data['panels'] = list(UserRole.objects.filter(user_id=self.user.id).values_list('panel', flat=True))
         except Exception:
             data['menus'] = []
             data['can_manage_access'] = False
+            data['panels'] = []
 
         return data
 

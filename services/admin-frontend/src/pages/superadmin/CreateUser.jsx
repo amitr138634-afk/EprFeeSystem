@@ -16,7 +16,8 @@ export default function CreateUser() {
     school_id: '', first_name: '', last_name: '', username: '', email: '', password: '',
   })
   const [panels, setPanels] = useState({ admin: false, fees: false })
-  const [canManageAccess, setCanManageAccess] = useState(false)
+  const [adminCanManageAccess, setAdminCanManageAccess] = useState(false)
+  const [feesCanManageAccess, setFeesCanManageAccess] = useState(false)
   const [showPw, setShowPw] = useState(false)
 
   const { data: schools = [] } = useQuery({
@@ -41,7 +42,8 @@ export default function CreateUser() {
       password: '',
     })
     setPanels({ admin: existing.panels?.includes('admin'), fees: existing.panels?.includes('fees') })
-    setCanManageAccess(!!existing.can_manage_access)
+    setAdminCanManageAccess(!!existing.admin_can_manage_access)
+    setFeesCanManageAccess(!!existing.fees_can_manage_access)
   }, [existing])
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -53,14 +55,17 @@ export default function CreateUser() {
         const payload = {
           first_name: form.first_name, last_name: form.last_name,
           username: form.username, email: form.email,
-          panels: selectedPanels, can_manage_access: canManageAccess,
+          panels: selectedPanels,
+          admin_can_manage_access: adminCanManageAccess,
+          fees_can_manage_access: feesCanManageAccess,
         }
         if (form.password) payload.password = form.password   // blank = unchanged
         return authApi.updateUser(id, payload)
       }
       return authApi.createUser({
         ...form, school_id: Number(form.school_id), panels: selectedPanels,
-        can_manage_access: canManageAccess,
+        admin_can_manage_access: adminCanManageAccess,
+        fees_can_manage_access: feesCanManageAccess,
       })
     },
     onSuccess: () => { toast.success(isEdit ? 'User updated' : 'User created'); navigate('/users') },
@@ -144,14 +149,28 @@ export default function CreateUser() {
           </div>
         </div>
 
-        {panels.admin && (
-          <div className="pt-2 border-t border-gray-100">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" className="w-4 h-4 text-blue-600 rounded" checked={canManageAccess}
-                onChange={e => setCanManageAccess(e.target.checked)} />
-              <span className="text-sm text-gray-700 font-medium">Grant Access Control permission</span>
-            </label>
-            <p className="text-xs text-gray-400 mt-1 ml-6">This user can manage menu access for other users in their school.</p>
+        {(panels.admin || panels.fees) && (
+          <div className="pt-2 border-t border-gray-100 space-y-2">
+            {panels.admin && (
+              <div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" className="w-4 h-4 text-blue-600 rounded" checked={adminCanManageAccess}
+                    onChange={e => setAdminCanManageAccess(e.target.checked)} />
+                  <span className="text-sm text-gray-700 font-medium">Grant Access Control permission (Admin Panel)</span>
+                </label>
+                <p className="text-xs text-gray-400 mt-1 ml-6">This user can manage menu access for other Admin Panel users in their school.</p>
+              </div>
+            )}
+            {panels.fees && (
+              <div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" className="w-4 h-4 text-blue-600 rounded" checked={feesCanManageAccess}
+                    onChange={e => setFeesCanManageAccess(e.target.checked)} />
+                  <span className="text-sm text-gray-700 font-medium">Grant Access Control permission (Fees Panel)</span>
+                </label>
+                <p className="text-xs text-gray-400 mt-1 ml-6">This user can manage menu access for other Fees Panel users in their school.</p>
+              </div>
+            )}
           </div>
         )}
 

@@ -14,7 +14,7 @@ from .serializers import (
     CategoryMasterSerializer, ReligionMasterSerializer, CasteMasterSerializer,
     AttendanceMasterSerializer, CertificateMasterSerializer,
 )
-from utils.permissions import IsSchoolAdmin
+from utils.permissions import IsSchoolAdmin, IsSchoolStaff
 
 
 class ClassMasterListCreateView(generics.ListCreateAPIView):
@@ -329,8 +329,15 @@ class CasteMasterToggleStatusView(APIView):
 
 class AttendanceMasterListCreateView(generics.ListCreateAPIView):
     serializer_class = AttendanceMasterSerializer
-    permission_classes = [IsSchoolAdmin]
     queryset = AttendanceMaster.objects.all()
+
+    def get_permissions(self):
+        # GET is also needed by the Teacher App (Student/Transport Attendance
+        # status dropdown) — a teacher token satisfies IsSchoolStaff but not
+        # IsSchoolAdmin. Creating/editing status types stays admin-only.
+        if self.request.method == 'GET':
+            return [IsSchoolStaff()]
+        return [IsSchoolAdmin()]
 
 
 class AttendanceMasterDetailView(generics.RetrieveUpdateDestroyAPIView):

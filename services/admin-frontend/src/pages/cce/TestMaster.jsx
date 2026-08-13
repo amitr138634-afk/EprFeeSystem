@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const emptyForm = { name: '', code: '', display_order: 0 }
@@ -102,7 +103,7 @@ export default function TestMaster() {
                 <td>
                   <div className="flex gap-1">
                     <button onClick={() => openEdit(t)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this test?')) deleteMutation.mutate(t.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This test will be permanently deleted.')) deleteMutation.mutate(t.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

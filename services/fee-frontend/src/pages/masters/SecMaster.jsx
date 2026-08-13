@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { masterApi } from '../../services/api'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, X, Save, Rows } from 'lucide-react'
+import { Plus, Edit, Trash2, X, Save, Rows } from 'lucide-react'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function SecMaster() {
   const [showModal, setShowModal] = useState(false)
@@ -71,8 +72,8 @@ export default function SecMaster() {
     else createMutation.mutate(formData)
   }
 
-  const handleDelete = (section) => {
-    if (confirm(`Are you sure you want to delete section "${section.section}"?`)) deleteMutation.mutate(section.id)
+  const handleDelete = async (section) => {
+    if (await confirmDelete(`Section "${section.section}" will be permanently deleted.`)) deleteMutation.mutate(section.id)
   }
 
   return (
@@ -109,8 +110,8 @@ export default function SecMaster() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => openModal(section)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => handleDelete(section)} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => openModal(section)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => handleDelete(section)} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

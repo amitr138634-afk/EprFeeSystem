@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, X, Save, Trash2, CalendarDays, RefreshCw, CheckSquare, Square } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 
@@ -111,7 +112,7 @@ function EventFormModal({ initialDate, event, onClose, onSaved, onDeleted }) {
   }
 
   const onDelete = async () => {
-    if (!window.confirm(`Delete "${event.title}"?`)) return
+    if (!(await confirmDelete(`"${event.title}" will be permanently deleted.`))) return
     try {
       await academicsApi.deleteEvent(event.id)
       toast.success('Event deleted')

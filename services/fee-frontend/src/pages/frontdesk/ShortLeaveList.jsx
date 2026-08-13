@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   Plus, Search, Clock, CalendarDays, RefreshCw,
-  CheckCircle, XCircle, Eye, Pencil, Trash2,
+  CheckCircle, XCircle, Eye, Edit, Trash2,
   ClockIcon, Filter, ChevronRight,
 } from 'lucide-react'
 import { frontdeskApi } from '../../services/api'
@@ -227,9 +227,9 @@ export default function ShortLeaveList() {
                       <button
                         onClick={() => navigate(`/frontdesk/short-leaves/edit/${r.id}`)}
                         title="Edit"
-                        className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                        className="btn-icon-edit"
                       >
-                        <Pencil size={13} />
+                        <Edit size={13} />
                       </button>
                     </div>
                   </td>

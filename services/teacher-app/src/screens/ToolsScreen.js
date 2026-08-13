@@ -11,6 +11,7 @@ import ApplyLeaveScreen from './ApplyLeaveScreen'
 import StudentAttendanceScreen from './StudentAttendanceScreen'
 import MonthlyAttendanceScreen from './MonthlyAttendanceScreen'
 import DefaulterListScreen from './DefaulterListScreen'
+import TransportAttendanceScreen from './TransportAttendanceScreen'
 
 // One flat grid, no "Head Teacher tools" / "Teacher Tools" section headings —
 // tapping a tile opens that tool in-place with a Back button, same
@@ -20,6 +21,7 @@ const TOOLS = [
   { key: 'attendance', label: 'Student Attendance', icon: '✅', color: '#0891b2', component: StudentAttendanceScreen },
   { key: 'attendanceregister', label: 'Attendance Register', icon: '📋', color: '#0d9488', component: MonthlyAttendanceScreen },
   { key: 'defaulters', label: 'Fee Defaulters', icon: '💰', color: '#dc2626', component: DefaulterListScreen },
+  { key: 'transportattendance', label: 'Transport Attendance', icon: '🚌', color: '#ea580c', component: TransportAttendanceScreen },
   { key: 'marks', label: 'Marks Feeding', icon: '📝', color: '#ec4899', component: EnterMarksScreen },
   { key: 'homework', label: 'Homework', icon: '📚', color: '#f59e0b', component: HomeworkScreen },
   { key: 'notice', label: 'Student Notice', icon: '📢', color: '#ef4444', component: StudentNoticeScreen },

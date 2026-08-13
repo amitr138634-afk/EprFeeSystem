@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "copilot-core"
+version = "0.1.0"
+description = "Backend-agnostic LangGraph orchestration core for the School ERP AI Copilot."
+requires-python = ">=3.10"
+dependencies = [
+    "langgraph>=0.2",
+    "google-generativeai>=0.8",
+    "truststore>=0.9",
+]
+
+# Deliberately NO Django dependency. copilot-core must stay importable by any
+# backend (fee-backend today, admin-backend next) without knowing anything
+# about it — the calling backend injects its tools, LLM client and context.
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+copilot_core = ["prompts/*.txt"]

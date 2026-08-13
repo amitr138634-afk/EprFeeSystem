@@ -88,8 +88,8 @@ export default function StaffList() {
             <Eye size={14} />
           </button>
           <button 
-            onClick={() => navigate(`/staff/edit/${id}`)} 
-            className="p-1.5 hover:bg-green-50 rounded text-green-600"
+            onClick={() => navigate(`/staff/edit/${id}`)}
+            className="p-1.5 hover:bg-blue-50 rounded text-blue-600"
             title="Edit"
           >
             <Edit size={14} />

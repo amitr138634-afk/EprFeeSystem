@@ -63,7 +63,7 @@ export default function LibraryReservations() {
                   <td className="px-4 py-3 text-gray-800">{r.book_title}</td>
                   <td className="px-4 py-3 text-gray-600">{r.member_name} <span className="text-xs text-gray-400">({r.card_no})</span></td>
                   <td className="px-4 py-3 text-center"><span className={`badge ${ST[r.status]} capitalize`}>{r.status}</span></td>
-                  <td className="px-4 py-3">{['waiting', 'available'].includes(r.status) && <button onClick={() => cancelMut.mutate(r.id)} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 size={15} /></button>}</td>
+                  <td className="px-4 py-3">{['waiting', 'available'].includes(r.status) && <button onClick={() => cancelMut.mutate(r.id)} title="Cancel reservation" className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>}</td>
                 </tr>
               ))}
             </tbody>

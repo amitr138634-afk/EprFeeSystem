@@ -3,10 +3,11 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
-  Search, Eye, Pencil, Printer, Trash2, Download, ChevronLeft, ChevronRight,
+  Search, Eye, Edit, Printer, Trash2, Download, ChevronLeft, ChevronRight,
   ArrowUpDown, UserCheck, Plus,
 } from 'lucide-react'
 import { frontdeskApi, masterApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const RETURN_BADGE = { returned: 'badge-green', not_returned: 'badge-red' }
@@ -191,9 +192,9 @@ export default function HalfDayList() {
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
                     <button onClick={() => navigate(`/frontdesk/half-day/${r.id}`)} className="btn-icon" title="View"><Eye size={14} /></button>
-                    <button onClick={() => navigate(`/frontdesk/half-day/${r.id}/edit`)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
+                    <button onClick={() => navigate(`/frontdesk/half-day/${r.id}/edit`)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
                     <button onClick={() => navigate(`/frontdesk/half-day/${r.id}?print=1`)} className="btn-icon" title="Print"><Printer size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this half day record?')) deleteMutation.mutate(r.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This half day record will be permanently deleted.')) deleteMutation.mutate(r.id) }} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

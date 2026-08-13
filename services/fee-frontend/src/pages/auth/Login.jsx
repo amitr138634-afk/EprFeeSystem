@@ -65,7 +65,7 @@ export default function Login() {
       // Extract current_session from response so it's the active working session.
       const currentSession = res.data.current_session || null
 
-      login(res.data.user, { access: res.data.access, refresh: res.data.refresh }, currentSession, res.data.menus || [])
+      login(res.data.user, { access: res.data.access, refresh: res.data.refresh }, currentSession, res.data.menus || [], !!res.data.can_manage_access, res.data.panels || [])
       notify.success(`Welcome back, ${res.data.user.full_name}!`, { title: 'Signed in' })
       navigate('/')
     } catch (err) {

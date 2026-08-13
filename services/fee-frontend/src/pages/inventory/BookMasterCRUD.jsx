@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, Save, X } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X } from 'lucide-react'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => (Array.isArray(r.data) ? r.data : (r.data?.results ?? []))
 
@@ -128,8 +129,8 @@ export default function BookMasterCRUD({
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => handleEdit(item)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-500 dark:text-slate-400" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => { if (window.confirm(`Delete this ${itemLabel.toLowerCase()}?`)) deleteMutation.mutate(item.id) }} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-gray-500 dark:text-slate-400 hover:text-red-600" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => handleEdit(item)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete(`This ${itemLabel.toLowerCase()} will be permanently deleted.`)) deleteMutation.mutate(item.id) }} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

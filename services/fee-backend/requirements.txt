@@ -8,3 +8,10 @@ Pillow>=10.1.0
 django-filter==23.3
 drf-yasg==1.21.7
 reportlab>=4.0.7
+
+# AI Copilot. copilot-core is the shared, backend-agnostic orchestration
+# package — admin-backend will install this same line when it gets its copilot.
+langgraph>=0.2
+google-generativeai>=0.8
+truststore>=0.9
+-e ../copilot-core

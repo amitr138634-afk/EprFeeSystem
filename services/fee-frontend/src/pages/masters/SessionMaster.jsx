@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../../services/api'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, Save, X, CalendarRange } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X, CalendarRange } from 'lucide-react'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function SessionMaster() {
   const queryClient = useQueryClient()
@@ -69,8 +70,8 @@ export default function SessionMaster() {
     else createMutation.mutate(formData)
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this session?')) deleteMutation.mutate(id)
+  const handleDelete = async (id) => {
+    if (await confirmDelete('This session will be permanently deleted.')) deleteMutation.mutate(id)
   }
 
   return (
@@ -144,8 +145,8 @@ export default function SessionMaster() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => handleEdit(session)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => handleDelete(session.id)} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => handleEdit(session)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                    <button onClick={() => handleDelete(session.id)} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

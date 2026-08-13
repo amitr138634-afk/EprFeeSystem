@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { UserCheck, Calendar, Plus, X, Save } from 'lucide-react'
+import { UserCheck, Calendar, Plus, X, Save, Trash2, Edit } from 'lucide-react'
+import toast from 'react-hot-toast'
 import api, { staffApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function SubstituteReport() {
   const queryClient = useQueryClient()
   const today = new Date().toISOString().split('T')[0]
   const [selectedDate, setSelectedDate] = useState(today)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [editingId, setEditingId] = useState(null)
   const [formData, setFormData] = useState({
     original_teacher: '',
     substitute_teacher: '',
@@ -43,12 +46,65 @@ export default function SubstituteReport() {
       queryClient.invalidateQueries(['substitutes'])
       setShowAddModal(false)
       resetForm()
-      alert('✅ Substitute added successfully!')
+      toast.success('Substitute added successfully!')
     },
     onError: (error) => {
-      alert(`❌ Error: ${error.response?.data?.detail || 'Failed to add substitute'}`)
+      // Serializer-level validate() errors (e.g. "already has a substitute
+      // for this period") come back as non_field_errors, not `detail` —
+      // check both, or the friendly message never reaches the admin.
+      const data = error.response?.data
+      const message = data?.detail || data?.non_field_errors?.[0] || 'Failed to add substitute'
+      toast.error(message)
     }
   })
+
+  // Edit an existing substitute — mirrors addMutation but PATCHes the
+  // existing row instead of creating a new one.
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => api.patch(`/timetable/substitutes/${id}/`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['substitutes'])
+      setShowAddModal(false)
+      setEditingId(null)
+      resetForm()
+      toast.success('Substitute updated successfully!')
+    },
+    onError: (error) => {
+      const data = error.response?.data
+      const message = data?.detail || data?.non_field_errors?.[0] || 'Failed to update substitute'
+      toast.error(message)
+    }
+  })
+
+  // Remove a substitute — needed now that adding a second one for an
+  // already-assigned slot is blocked: an admin who picked the wrong
+  // substitute needs a way to undo it before they can add the right one.
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/timetable/substitutes/${id}/`),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['substitutes'])
+      toast.success('Substitute removed')
+    },
+    onError: () => toast.error('Failed to remove substitute'),
+  })
+
+  const handleDelete = async (sub) => {
+    if (await confirmDelete(`Remove ${sub.substitute_teacher_name} as substitute for ${sub.original_teacher_name}'s ${sub.timetable_details?.period_name || 'period'}?`)) {
+      deleteMutation.mutate(sub.id)
+    }
+  }
+
+  const handleEdit = (sub) => {
+    setEditingId(sub.id)
+    setFormData({
+      original_teacher: String(sub.original_teacher),
+      substitute_teacher: String(sub.substitute_teacher),
+      timetable: String(sub.timetable),
+      date: sub.date,
+      reason: sub.reason || ''
+    })
+    setShowAddModal(true)
+  }
 
   const resetForm = () => {
     setFormData({
@@ -60,13 +116,23 @@ export default function SubstituteReport() {
     })
   }
 
+  const closeModal = () => {
+    setShowAddModal(false)
+    setEditingId(null)
+    resetForm()
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!formData.original_teacher || !formData.substitute_teacher || !formData.timetable) {
-      alert('⚠️ Please fill all required fields')
+      toast.error('Please fill all required fields')
       return
     }
-    addMutation.mutate(formData)
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, data: formData })
+    } else {
+      addMutation.mutate(formData)
+    }
   }
 
   return (
@@ -96,7 +162,7 @@ export default function SubstituteReport() {
           </div>
           <div className="flex items-end">
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => { setEditingId(null); resetForm(); setShowAddModal(true) }}
               className="px-6 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 flex items-center gap-2"
             >
               <Plus size={20} />
@@ -140,6 +206,7 @@ export default function SubstituteReport() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Class/Period</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Reason</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
@@ -173,6 +240,25 @@ export default function SubstituteReport() {
                     <td className="px-6 py-4 text-sm text-gray-600">
                       {new Date(sub.date).toLocaleDateString()}
                     </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleEdit(sub)}
+                          title="Edit substitute"
+                          className="p-1.5 hover:bg-blue-50 rounded text-blue-600"
+                        >
+                          <Edit size={14} />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(sub)}
+                          disabled={deleteMutation.isPending}
+                          title="Remove substitute"
+                          className="p-1.5 hover:bg-red-50 rounded text-red-500 disabled:opacity-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -186,8 +272,8 @@ export default function SubstituteReport() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-2xl">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold">Add Teacher Substitute</h3>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-500">
+              <h3 className="text-xl font-bold">{editingId ? 'Edit Teacher Substitute' : 'Add Teacher Substitute'}</h3>
+              <button onClick={closeModal} className="text-gray-500">
                 <X size={24} />
               </button>
             </div>
@@ -283,22 +369,22 @@ export default function SubstituteReport() {
               <div className="flex gap-3 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={closeModal}
                   className="flex-1 px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={addMutation.isPending}
+                  disabled={addMutation.isPending || updateMutation.isPending}
                   className="flex-1 px-6 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {addMutation.isPending ? (
+                  {(addMutation.isPending || updateMutation.isPending) ? (
                     <>Saving...</>
                   ) : (
                     <>
                       <Save size={20} />
-                      Add Substitute
+                      {editingId ? 'Update Substitute' : 'Add Substitute'}
                     </>
                   )}
                 </button>

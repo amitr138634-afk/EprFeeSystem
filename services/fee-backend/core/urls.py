@@ -22,10 +22,12 @@ urlpatterns = [
     path('api/redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
 
     path('api/auth/', include('apps.accounts.urls')),
+    path('api/rbac-tenant/', include('apps.rbac_tenant.urls')),
     path('api/fees/', include('apps.fees.urls')),
     path('api/transport/', include('apps.transport.urls')),
     path('api/students/', include('apps.students.urls')),
     path('api/frontdesk/', include('apps.frontdesk.urls')),
     path('api/masters/', include('apps.masters.urls')),
     path('api/inventory/', include('apps.inventory.urls')),
+    path('api/copilot/', include('apps.copilot.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

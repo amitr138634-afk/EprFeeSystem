@@ -77,8 +77,8 @@ class SubstituteTeacherListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         qs = SubstituteTeacher.objects.select_related(
-            'original_teacher', 
-            'substitute_teacher', 
+            'original_teacher',
+            'substitute_teacher',
             'timetable',
             'timetable__class_ref',
             'timetable__period',
@@ -90,3 +90,17 @@ class SubstituteTeacherListCreateView(generics.ListCreateAPIView):
         if params.get('month') and params.get('year'):
             qs = qs.filter(date__month=params['month'], date__year=params['year'])
         return qs.order_by('-date')
+
+
+class SubstituteTeacherDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """Edit/remove a single substitute assignment. Added alongside the new
+    one-substitute-per-slot validation above — without this, an admin who
+    picked the wrong substitute for an already-assigned slot would have had
+    no way to fix it (the create endpoint now correctly rejects a second
+    substitute for that slot, but nothing could remove the first one)."""
+    serializer_class = SubstituteTeacherSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = SubstituteTeacher.objects.select_related(
+        'original_teacher', 'substitute_teacher', 'timetable',
+        'timetable__class_ref', 'timetable__period', 'timetable__subject',
+    )

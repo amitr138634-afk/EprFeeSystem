@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Truck, Plus, Pencil, Trash2, X, Save } from 'lucide-react'
+import { Truck, Plus, Edit, Trash2, X, Save } from 'lucide-react'
 import { transportApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 
@@ -82,8 +83,8 @@ function CompanyTab() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => { setEditingId(m.id); setName(m.name); setShowForm(true) }} className="btn-icon"><Pencil size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this company?')) deleteMutation.mutate(m.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>
+                    <button onClick={() => { setEditingId(m.id); setName(m.name); setShowForm(true) }} className="btn-icon-edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This company will be permanently deleted.')) deleteMutation.mutate(m.id) }} className="btn-icon-delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>
@@ -189,8 +190,8 @@ function ModelTab() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => { setEditingId(m.id); setMakeId(m.make); setName(m.name); setDescription(m.description || ''); setShowForm(true) }} className="btn-icon"><Pencil size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this model?')) deleteMutation.mutate(m.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>
+                    <button onClick={() => { setEditingId(m.id); setMakeId(m.make); setName(m.name); setDescription(m.description || ''); setShowForm(true) }} className="btn-icon-edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This model will be permanently deleted.')) deleteMutation.mutate(m.id) }} className="btn-icon-delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

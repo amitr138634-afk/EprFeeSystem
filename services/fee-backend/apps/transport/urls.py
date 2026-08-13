@@ -16,6 +16,7 @@ urlpatterns = [
     path('students/<int:pk>/', views.StudentTransportDetailView.as_view(), name='transport-student-detail'),
     path('attendance/', views.TransportAttendanceView.as_view(), name='transport-attendance'),
     path('attendance/route/', views.RouteAttendanceView.as_view(), name='transport-route-attendance'),
+    path('my-incharge-routes/', views.MyInchargeRoutesView.as_view(), name='my-incharge-routes'),
     path('buswise-count/', views.BuswiseStudentCountView.as_view(), name='buswise-count'),
     path('parts/', views.VehiclePartListCreateView.as_view(), name='vehicle-part-list'),
     path('parts/<int:pk>/', views.VehiclePartDetailView.as_view(), name='vehicle-part-detail'),

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentsApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const emptyForm = { name: '', display_order: 0, is_active: true, class_id: '', section_ids: [] }
@@ -199,7 +200,7 @@ export default function CoScholasticSubjectMaster() {
                 <td>
                   <div className="flex gap-1">
                     <button onClick={() => openEdit(a)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit (name, order, active, class/sections)"><Edit size={14} /></button>
-                    <button onClick={() => { if (confirm(`Delete "${a.name}"? This also removes all its class/section assignments.`)) deleteMutation.mutate(a.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete(`"${a.name}" and all its class/section assignments will be permanently deleted.`)) deleteMutation.mutate(a.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

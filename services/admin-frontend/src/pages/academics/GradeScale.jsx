@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2, Pencil, Check, X, Award } from 'lucide-react'
+import { Plus, Trash2, Edit, Check, X, Award } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi } from '../../services/api'
 
@@ -137,8 +137,8 @@ export default function GradeScale() {
                     </>
                   ) : (
                     <>
-                      <button onClick={() => { setEditId(g.id); setEditRow({ grade: g.grade, min_percent: g.min_percent, max_percent: g.max_percent, grade_point: g.grade_point, remark: g.remark || '' }) }} className="btn-ghost btn-sm text-gray-500"><Pencil size={15} /></button>
-                      <button onClick={() => setConfirmId(g.id)} className="btn-ghost btn-sm text-red-500"><Trash2 size={15} /></button>
+                      <button onClick={() => { setEditId(g.id); setEditRow({ grade: g.grade, min_percent: g.min_percent, max_percent: g.max_percent, grade_point: g.grade_point, remark: g.remark || '' }) }} title="Edit" className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={14} /></button>
+                      <button onClick={() => setConfirmId(g.id)} title="Delete" className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
                     </>
                   )}
                 </td>

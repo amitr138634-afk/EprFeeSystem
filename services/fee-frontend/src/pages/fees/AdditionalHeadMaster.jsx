@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Tags, Plus, Pencil, Trash2, X } from 'lucide-react'
+import { Tags, Plus, Edit, Trash2, X } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const inr = (v) => `₹${Number(v || 0).toLocaleString('en-IN')}`
@@ -126,8 +127,8 @@ export default function AdditionalHeadMaster() {
                 </td>
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
-                    <button onClick={() => openEdit(head)} className="btn-icon"><Pencil size={14} /></button>
-                    <button onClick={() => { if (confirm('Delete this additional head?')) deleteMutation.mutate(head.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50"><Trash2 size={14} /></button>
+                    <button onClick={() => openEdit(head)} className="btn-icon-edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This additional head will be permanently deleted.')) deleteMutation.mutate(head.id) }} className="btn-icon-delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

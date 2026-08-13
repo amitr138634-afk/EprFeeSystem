@@ -67,6 +67,19 @@ adminApi.interceptors.request.use((config) => {
 })
 export { adminApi }
 
+// suppressErrorToast: the widget renders failures inline in the chat thread,
+// so the global popup would just duplicate the same message on top of it.
+export const copilotApi = {
+  // current_page is sent on every turn so the copilot can disambiguate
+  // vague questions using the screen the user is actually looking at.
+  chat:    (message, currentPage) =>
+    api.post('/copilot/chat/', { message, current_page: currentPage }, { suppressErrorToast: true }),
+  confirm: (pendingAction, message, currentPage) =>
+    api.post('/copilot/confirm/',
+      { pending_action: pendingAction, message, current_page: currentPage },
+      { suppressErrorToast: true }),
+}
+
 export const staffSalaryApi = {
   list:   (params) => api.get('/fees/staff/salary/', { params }),
   save:   (staffId, data) => api.post(`/fees/staff/salary/${staffId}/`, data),
@@ -88,6 +101,17 @@ export const authApi = {
   changeSession: (data) => api.post('/auth/change-session/', data),
   getSchoolCode: (data) => api.post('/auth/get-school-code/', data, { skipAuth: true }),
   myMenus:       () => api.get('/auth/menus/'),
+}
+
+// Tenant RBAC — Fees Panel's own Access Control (User Menu Access) endpoints.
+// Same shared tenant tables as the Admin Panel's equivalents, mirrored here
+// so a Fees Panel Access Control holder (who may have no Admin Panel role
+// at all) can manage Fees Panel users' menu visibility without needing
+// admin-frontend access.
+export const rbacApi = {
+  panelUsers:           (params) => api.get('/rbac-tenant/panel-users/', { params }),
+  userMenuOverrides:    (userId, params) => api.get(`/rbac-tenant/users/${userId}/menu-overrides/`, { params }),
+  setUserMenuOverride:  (userId, data) => api.put(`/rbac-tenant/users/${userId}/menu-overrides/`, data),
 }
 
 export const feeApi = {
@@ -256,6 +280,24 @@ export const feeApi = {
   feeSummary:         (params) => api.get('/fees/summary/', { params }),
   feeSummaryHeadNames:(params) => api.get('/fees/summary/head-names/', { params }),
   feeTransactions:    (params) => api.get('/fees/transactions/', { params }),
+  /* Administration > Accounting > Daily Expense */
+  expenseHeads:        (params) => api.get('/fees/expense-heads/', { params }),
+  createExpenseHead:   (data) => api.post('/fees/expense-heads/', data),
+  updateExpenseHead:   (id, data) => api.patch(`/fees/expense-heads/${id}/`, data),
+  deleteExpenseHead:   (id) => api.delete(`/fees/expense-heads/${id}/`),
+  expenseSubheads:      (params) => api.get('/fees/expense-subheads/', { params }),
+  createExpenseSubhead: (data) => api.post('/fees/expense-subheads/', data),
+  updateExpenseSubhead: (id, data) => api.patch(`/fees/expense-subheads/${id}/`, data),
+  deleteExpenseSubhead: (id) => api.delete(`/fees/expense-subheads/${id}/`),
+  expenseAccounts:      (params) => api.get('/fees/expense-accounts/', { params }),
+  createExpenseAccount: (data) => api.post('/fees/expense-accounts/', data),
+  updateExpenseAccount: (id, data) => api.patch(`/fees/expense-accounts/${id}/`, data),
+  deleteExpenseAccount: (id) => api.delete(`/fees/expense-accounts/${id}/`),
+  totalFeeCollected:    () => api.get('/fees/expense-accounts/total-fee-collected/'),
+  dailyExpenses:        (params) => api.get('/fees/daily-expenses/', { params }),
+  createDailyExpense:   (data) => api.post('/fees/daily-expenses/', data),
+  updateDailyExpense:   (id, data) => api.patch(`/fees/daily-expenses/${id}/`, data),
+  deleteDailyExpense:   (id) => api.delete(`/fees/daily-expenses/${id}/`),
 }
 
 export const masterApi = {

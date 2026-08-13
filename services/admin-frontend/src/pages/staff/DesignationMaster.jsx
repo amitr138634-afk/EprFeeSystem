@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { staffApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function DesignationMaster() {
   const qc = useQueryClient()
@@ -168,9 +169,9 @@ export default function DesignationMaster() {
                       >
                         <Edit size={14} />
                       </button>
-                      <button 
-                        onClick={() => {
-                          if (confirm(`Delete "${desig.name}"? This cannot be undone.`)) {
+                      <button
+                        onClick={async () => {
+                          if (await confirmDelete(`"${desig.name}" will be permanently deleted. This cannot be undone.`)) {
                             deleteMutation.mutate(desig.id)
                           }
                         }}

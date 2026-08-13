@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2, FileText, Download, Loader2, Check } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { libraryApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 
@@ -71,7 +72,7 @@ export default function LibraryEbooks() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
                       {e.file && <a href={e.file} target="_blank" rel="noreferrer" className="p-1.5 hover:bg-indigo-50 rounded text-indigo-500"><Download size={15} /></a>}
-                      <button onClick={() => { if (confirm('Delete e-book?')) deleteMut.mutate(e.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 size={15} /></button>
+                      <button onClick={async () => { if (await confirmDelete('This e-book will be permanently deleted.')) deleteMut.mutate(e.id) }} title="Delete" className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

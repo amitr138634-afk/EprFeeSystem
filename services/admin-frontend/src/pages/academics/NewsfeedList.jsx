@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 const fmtDateTime = (d) => d ? new Date(d).toLocaleString() : '—'
@@ -157,7 +158,7 @@ function NewsfeedDetailModal({ post, onClose, onUpdated }) {
   }
 
   const onDeleteComment = async (comment) => {
-    if (!window.confirm('Delete this comment?')) return
+    if (!(await confirmDelete('This comment will be permanently deleted.'))) return
     try {
       await academicsApi.deleteNewsfeedComment(comment.id)
       refetchComments()
@@ -301,7 +302,7 @@ export default function NewsfeedList() {
   const posts = data || []
 
   const onDelete = async (post) => {
-    if (!window.confirm(`Delete "${post.title}"?`)) return
+    if (!(await confirmDelete(`"${post.title}" will be permanently deleted.`))) return
     try { await academicsApi.deleteNewsfeed(post.id); toast.success('Deleted'); refetch() }
     catch { toast.error('Failed to delete') }
   }
@@ -375,7 +376,7 @@ export default function NewsfeedList() {
                       <button onClick={() => quickPublish(post)} className="p-1.5 rounded-lg text-gray-500 hover:bg-green-50 hover:text-green-700" title="Publish"><UploadCloud size={14} /></button>
                     )}
                     <button onClick={() => setViewing(post)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="View / Edit"><Eye size={14} /></button>
-                    <button onClick={() => onDelete(post)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => onDelete(post)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

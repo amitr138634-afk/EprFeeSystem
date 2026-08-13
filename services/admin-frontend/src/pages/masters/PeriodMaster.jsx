@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X, Clock, Zap, AlertCircle } from 'lucide-react'
 import api from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function PeriodMaster() {
   const [showModal, setShowModal] = useState(false)
@@ -119,8 +120,8 @@ export default function PeriodMaster() {
     }
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this period?')) {
+  const handleDelete = async (id) => {
+    if (await confirmDelete('This period will be permanently deleted.')) {
       deleteMutation.mutate(id)
     }
   }
@@ -202,7 +203,7 @@ export default function PeriodMaster() {
   }
 
   const clearAllPeriods = async () => {
-    if (window.confirm(`Are you sure you want to delete all ${periods.length} periods? This cannot be undone.`)) {
+    if (await confirmDelete(`All ${periods.length} periods will be permanently deleted. This cannot be undone.`)) {
       try {
         for (const period of periods) {
           await api.delete(`/timetable/periods/${period.id}/`)
@@ -303,19 +304,23 @@ export default function PeriodMaster() {
                       {period.is_break ? 'Break' : 'Regular'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right space-x-2">
-                    <button
-                      onClick={() => openModal(period)}
-                      className="text-blue-600 hover:text-blue-800"
-                    >
-                      <Edit size={18} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(period.id)}
-                      className="text-red-600 hover:text-red-800"
-                    >
-                      <Trash2 size={18} />
-                    </button>
+                  <td className="px-6 py-4 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => openModal(period)}
+                        title="Edit"
+                        className="p-1.5 hover:bg-blue-50 rounded text-blue-600"
+                      >
+                        <Edit size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(period.id)}
+                        title="Delete"
+                        className="p-1.5 hover:bg-red-50 rounded text-red-500"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))

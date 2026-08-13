@@ -73,7 +73,34 @@ class SubstituteTeacherSerializer(serializers.ModelSerializer):
         model = SubstituteTeacher
         fields = '__all__'
         read_only_fields = ['id', 'created_at']
-    
+        # DRF auto-adds a UniqueTogetherValidator for the model's
+        # unique_together, which would fire before validate() below and
+        # produce a generic "must make a unique set" message instead of the
+        # friendly one. validate() already does this check itself (and the
+        # DB constraint remains as a race-condition backstop), so suppress
+        # the auto validator here.
+        validators = []
+
+    def validate(self, attrs):
+        # A (timetable slot, date) can only ever have one substitute — give
+        # a clear, specific error naming the existing substitute instead of
+        # letting this fall through to the model's unique_together
+        # constraint (which would surface as a generic "must make a unique
+        # set" DB-validator message).
+        date = attrs.get('date', getattr(self.instance, 'date', None))
+        timetable = attrs.get('timetable', getattr(self.instance, 'timetable', None))
+        if date and timetable:
+            qs = SubstituteTeacher.objects.filter(date=date, timetable=timetable)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            existing = qs.select_related('substitute_teacher').first()
+            if existing:
+                raise serializers.ValidationError(
+                    f'{existing.substitute_teacher.full_name} is already assigned as substitute for this '
+                    f'period on {date}. Remove that assignment first if you want to change the substitute.'
+                )
+        return attrs
+
     def get_timetable_details(self, obj):
         """Get class, period, subject details from timetable"""
         if obj.timetable:

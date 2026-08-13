@@ -137,5 +137,16 @@ urlpatterns = [
     # Razorpay online payment
     path('online-payment/create-order/', views.RazorpayCreateOrderView.as_view(), name='razorpay-create-order'),
     path('online-payment/verify/',       views.RazorpayVerifyPaymentView.as_view(), name='razorpay-verify'),
+
+    # Administration > Accounting > Daily Expense
+    path('expense-heads/', views.ExpenseHeadListCreateView.as_view(), name='expense-head-list'),
+    path('expense-heads/<int:pk>/', views.ExpenseHeadDetailView.as_view(), name='expense-head-detail'),
+    path('expense-subheads/', views.ExpenseSubheadListCreateView.as_view(), name='expense-subhead-list'),
+    path('expense-subheads/<int:pk>/', views.ExpenseSubheadDetailView.as_view(), name='expense-subhead-detail'),
+    path('expense-accounts/', views.ExpenseAccountListCreateView.as_view(), name='expense-account-list'),
+    path('expense-accounts/<int:pk>/', views.ExpenseAccountDetailView.as_view(), name='expense-account-detail'),
+    path('expense-accounts/total-fee-collected/', views.TotalFeeCollectedView.as_view(), name='total-fee-collected'),
+    path('daily-expenses/', views.DailyExpenseListCreateView.as_view(), name='daily-expense-list'),
+    path('daily-expenses/<int:pk>/', views.DailyExpenseDetailView.as_view(), name='daily-expense-detail'),
     path('online-payment/list/',         views.FeePaidOnlineListView.as_view(), name='fee-paid-online-list'),
 ]

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Save, Calendar, Copy, Check, Loader2, BookOpen, Users, AlertCircle } from 'lucide-react'
+import toast from 'react-hot-toast'
 import api, { studentApi, staffApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 
@@ -87,13 +88,23 @@ export default function AddUpdateTimetable() {
     teachersLoading
   })
 
-  // Fetch existing timetable
+  // Fetch existing timetable — MUST be scoped to section_id, not just
+  // class_id. Timetable rows are per-section (each section always gets its
+  // own row from this page — see the single-element `sections_list` in the
+  // save payload below), but two different sections' rows for the same
+  // day+period both look identical once loaded into state (keyed only by
+  // `day-period`, see the effect below). Without section_id here,
+  // `existingTimetable` mixed EVERY section's rows together, so loading
+  // Section A could silently load Section B's row (and its real database
+  // id) into a day-period slot, and saving would then PATCH/DELETE that
+  // other section's row — a real data-corruption bug, not hypothetical
+  // (reported live: editing Class V-A was overwriting other sections).
   const { data: existingTimetable = [], refetch: refetchTimetable } = useQuery({
-    queryKey: ['timetable', selectedClass, sessionYear],
+    queryKey: ['timetable', selectedClass, selectedSection, sessionYear],
     queryFn: () => api.get('/timetable/', {
-      params: { class_id: selectedClass, session_year: sessionYear }
+      params: { class_id: selectedClass, section_id: selectedSection, session_year: sessionYear }
     }).then(r => r.data.results || r.data),
-    enabled: showGrid && !!selectedClass,
+    enabled: showGrid && !!selectedClass && !!selectedSection,
   })
 
   // Load existing timetable
@@ -213,30 +224,30 @@ export default function AddUpdateTimetable() {
         return acc
       }, {})
       
-      alert(`✅ Timetable saved successfully!\n\nCreated: ${summary.create || 0}\nUpdated: ${summary.update || 0}\nDeleted: ${summary.delete || 0}`)
+      toast.success(`Timetable saved! Created: ${summary.create || 0}, Updated: ${summary.update || 0}, Deleted: ${summary.delete || 0}`)
     },
     onError: (error) => {
       setIsSaving(false)
       console.error('❌ Save error:', error)
-      const errorMsg = error.response?.data?.detail || 
+      const errorMsg = error.response?.data?.detail ||
                       error.response?.data?.non_field_errors?.[0] ||
                       JSON.stringify(error.response?.data) ||
                       'Failed to save timetable'
-      alert(`❌ Error: ${errorMsg}`)
+      toast.error(errorMsg)
     }
   })
 
   const handleLoadClass = () => {
     if (!sessionYear) {
-      alert('⚠️ No active session found — set an active session before editing the timetable.')
+      toast.error('No active session found — set an active session before editing the timetable.')
       return
     }
     if (!selectedClass) {
-      alert('⚠️ Please select a class')
+      toast.error('Please select a class')
       return
     }
     if (!selectedSection) {
-      alert('⚠️ Please select a section')
+      toast.error('Please select a section')
       return
     }
     setShowGrid(true)
@@ -266,17 +277,17 @@ export default function AddUpdateTimetable() {
 
   const handleCopyDay = () => {
     if (!copyFromDay) {
-      alert('⚠️ Please select source day')
+      toast.error('Please select source day')
       return
     }
-    
+
     if (copyToDays.length === 0) {
-      alert('⚠️ Please select at least one destination day')
+      toast.error('Please select at least one destination day')
       return
     }
-    
+
     if (copyToDays.includes(copyFromDay)) {
-      alert('⚠️ Source and destination days cannot be the same')
+      toast.error('Source and destination days cannot be the same')
       return
     }
 
@@ -306,12 +317,12 @@ export default function AddUpdateTimetable() {
     setHasChanges(true)
     setCopyFromDay('')
     setCopyToDays([])
-    alert(`✅ Timetable copied to ${copyToDays.length} day(s) successfully! Don't forget to save.`)
+    toast.success(`Timetable copied to ${copyToDays.length} day(s)! Don't forget to save.`)
   }
 
   const handleClearDays = () => {
     if (clearDays.length === 0) {
-      alert('⚠️ Please select at least one day to clear')
+      toast.error('Please select at least one day to clear')
       return
     }
 
@@ -333,7 +344,7 @@ export default function AddUpdateTimetable() {
     setTimetableData(newData)
     setHasChanges(true)
     setClearDays([])
-    alert(`✅ ${clearDays.length} day(s) cleared successfully! Don't forget to save.`)
+    toast.success(`${clearDays.length} day(s) cleared! Don't forget to save.`)
   }
 
   const handleSave = () => {
@@ -386,18 +397,11 @@ export default function AddUpdateTimetable() {
     })
 
     if (entries.length === 0 && entriesToDelete.length === 0) {
-      alert('⚠️ No changes to save.')
+      toast.error('No changes to save.')
       return
     }
 
-    const message = `💾 Save Changes?\n\n` +
-                   `New: ${entries.filter(e => !e.id).length}\n` +
-                   `Updates: ${entries.filter(e => e.id).length}\n` +
-                   `Deletions: ${entriesToDelete.length}`
-
-    if (window.confirm(message)) {
-      saveMutation.mutate({ entries, entriesToDelete })
-    }
+    saveMutation.mutate({ entries, entriesToDelete })
   }
 
   if (periodsLoading) {

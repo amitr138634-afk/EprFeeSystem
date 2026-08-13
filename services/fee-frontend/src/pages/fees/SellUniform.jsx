@@ -231,7 +231,7 @@ export default function SellUniform() {
                         onChange={e => setQty(c.uniform_item_id, Number(e.target.value) || 1)}
                       />
                       <button onClick={() => setQty(c.uniform_item_id, c.quantity + 1)} className="btn-icon"><Plus size={12} /></button>
-                      <button onClick={() => removeFromCart(c.uniform_item_id)} className="btn-icon hover:text-red-600 hover:bg-red-50"><Trash2 size={13} /></button>
+                      <button onClick={() => removeFromCart(c.uniform_item_id)} className="btn-icon-delete"><Trash2 size={13} /></button>
                     </div>
                   </div>
                 ))}

@@ -53,7 +53,16 @@ class EffectiveMenusView(APIView):
         from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
         menus = compute_effective_menus(request.user.id, settings.RBAC_PANEL)
         cma = can_manage_access(request.user.id, settings.RBAC_PANEL)
-        return Response({'menus': menus, 'can_manage_access': cma})
+        # ALL panels this user has (not just this one) — powers the "Switch
+        # Panel" link for a both-panels user. Own try/except: a Super Admin
+        # has no tenant context, so this must fail closed to [] rather than
+        # 500 (same reasoning as can_manage_access's fail-closed wrapper).
+        try:
+            from apps.rbac_tenant.models import UserRole
+            panels = list(UserRole.objects.filter(user_id=request.user.id).values_list('panel', flat=True))
+        except Exception:
+            panels = []
+        return Response({'menus': menus, 'can_manage_access': cma, 'panels': panels})
 
 
 # ---------- Teacher App auth (Staff username/password, no central User) ----------
@@ -471,7 +480,22 @@ class UserListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         if self.request.user.role == 'super_admin':
             return User.objects.all().order_by('-created_at')
-        return User.objects.filter(school_id=self.request.user.school_id).order_by('-created_at')
+        qs = User.objects.filter(school_id=self.request.user.school_id).order_by('-created_at')
+        # ?panel=admin|fees — used by the User Menu Access page so an
+        # Access-Control holder only ever sees users who actually have that
+        # panel (an Admin Panel holder shouldn't see Fees-only users, and
+        # vice versa). Caller's tenant context is already their own school
+        # (set by TenantMiddleware from their JWT), so this is safe here —
+        # unlike the super_admin branch above, which spans many schools.
+        panel = self.request.query_params.get('panel')
+        if panel in ('admin', 'fees'):
+            from apps.rbac_tenant.models import UserRole
+            candidate_ids = list(qs.values_list('id', flat=True))
+            allowed_ids = set(
+                UserRole.objects.filter(user_id__in=candidate_ids, panel=panel).values_list('user_id', flat=True)
+            )
+            qs = qs.filter(id__in=allowed_ids)
+        return qs
 
     def perform_create(self, serializer):
         # RBAC: only Super Admin may create users. School admins manage menu
@@ -529,14 +553,17 @@ class SuperAdminUserListView(APIView):
             if u.school_id:
                 by_school[u.school_id].append(u.id)
 
-        panels_map, manage_map = defaultdict(list), {}
+        panels_map, admin_manage_map, fees_manage_map = defaultdict(list), {}, {}
         for school_id, uids in by_school.items():
             try:
                 set_current_tenant(register_school_database(school_id))
                 for ur in UserRole.objects.filter(user_id__in=uids):
                     panels_map[ur.user_id].append(ur.panel)
-                    if ur.panel == 'admin' and ur.can_manage_access:
-                        manage_map[ur.user_id] = True
+                    if ur.can_manage_access:
+                        if ur.panel == 'admin':
+                            admin_manage_map[ur.user_id] = True
+                        elif ur.panel == 'fees':
+                            fees_manage_map[ur.user_id] = True
             except Exception:
                 pass
             finally:
@@ -546,7 +573,8 @@ class SuperAdminUserListView(APIView):
             'id': u.id, 'full_name': u.full_name, 'username': u.username, 'email': u.email,
             'role': u.role, 'school_id': u.school_id, 'is_active': u.is_active,
             'panels': sorted(panels_map.get(u.id, [])),
-            'can_manage_access': manage_map.get(u.id, False),
+            'admin_can_manage_access': admin_manage_map.get(u.id, False),
+            'fees_can_manage_access': fees_manage_map.get(u.id, False),
         } for u in users])
 
 
@@ -564,17 +592,21 @@ class SuperAdminUserManageView(APIView):
         user = User.objects.filter(pk=pk).first()
         if user is None:
             return Response({'detail': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
-        panels, can_manage = [], False
+        panels, admin_can_manage, fees_can_manage = [], False, False
         if user.school_id:
             self._enter(user.school_id)
             for ur in UserRole.objects.filter(user_id=user.id):
                 panels.append(ur.panel)
-                if ur.panel == 'admin' and ur.can_manage_access:
-                    can_manage = True
+                if ur.can_manage_access:
+                    if ur.panel == 'admin':
+                        admin_can_manage = True
+                    elif ur.panel == 'fees':
+                        fees_can_manage = True
         return Response({
             'id': user.id, 'first_name': user.first_name, 'last_name': user.last_name,
             'username': user.username, 'email': user.email, 'school_id': user.school_id,
-            'is_active': user.is_active, 'panels': panels, 'can_manage_access': can_manage,
+            'is_active': user.is_active, 'panels': panels,
+            'admin_can_manage_access': admin_can_manage, 'fees_can_manage_access': fees_can_manage,
         })
 
     def patch(self, request, pk):
@@ -610,7 +642,10 @@ class SuperAdminUserManageView(APIView):
 
         # --- panel access + Access Control permission (tenant) ---
         panels = data.get('panels')
-        can_manage = bool(data.get('can_manage_access'))
+        can_manage_by_panel = {
+            'admin': bool(data.get('admin_can_manage_access')),
+            'fees': bool(data.get('fees_can_manage_access')),
+        }
         if user.school_id and panels is not None:
             desired = set(panels)
             if not desired:
@@ -622,14 +657,16 @@ class SuperAdminUserManageView(APIView):
             for p in desired:                            # added / updated panels
                 ur = existing.get(p)
                 if ur is None:
-                    UserRole.objects.create(user_id=user.id, panel=p,
-                                            can_manage_access=(can_manage if p == 'admin' else False))
-                elif p == 'admin' and ur.can_manage_access != can_manage:
-                    ur.can_manage_access = can_manage
+                    UserRole.objects.create(user_id=user.id, panel=p, can_manage_access=can_manage_by_panel[p])
+                elif ur.can_manage_access != can_manage_by_panel[p]:
+                    ur.can_manage_access = can_manage_by_panel[p]
                     ur.save(update_fields=['can_manage_access'])
-        elif user.school_id and 'can_manage_access' in data:
+        elif user.school_id and ('admin_can_manage_access' in data or 'fees_can_manage_access' in data):
             self._enter(user.school_id)
-            UserRole.objects.filter(user_id=user.id, panel='admin').update(can_manage_access=can_manage)
+            if 'admin_can_manage_access' in data:
+                UserRole.objects.filter(user_id=user.id, panel='admin').update(can_manage_access=can_manage_by_panel['admin'])
+            if 'fees_can_manage_access' in data:
+                UserRole.objects.filter(user_id=user.id, panel='fees').update(can_manage_access=can_manage_by_panel['fees'])
 
         return Response({'detail': 'User updated.'})
 
@@ -677,18 +714,26 @@ class ResetSchoolAdminPasswordView(APIView):
 
 
 class SessionListView(APIView):
-    """List all active sessions"""
+    """List all active sessions for the caller's school. A Super Admin has
+    no associated school/tenant — SessionMaster only exists in per-school
+    tenant DBs, and no tenant context is ever set for a Super Admin token
+    (TenantMiddleware only switches DBs based on a JWT's school_id), so
+    querying it would hit the central DB and 500 with "relation
+    session_master does not exist". Session-year selection is a
+    school-scoped concept that just doesn't apply to them."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request):
+        if not getattr(request.user, 'school_id', None):
+            return Response([])
         from apps.students.models import SessionMaster
         sessions = SessionMaster.objects.filter(status=True).order_by('-session_year')
-        
+
         data = [{
             'id': s.id,
             'session_year': s.session_year,
         } for s in sessions]
-        
+
         return Response(data)
 
 

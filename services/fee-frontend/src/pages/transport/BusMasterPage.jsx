@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, Trash2, Save, X, Truck, ShieldCheck, Radio, Eye } from 'lucide-react'
+import { Plus, Edit, Trash2, Save, X, Truck, ShieldCheck, Radio, Eye } from 'lucide-react'
 import { transportApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const emptyForm = {
@@ -220,8 +221,8 @@ export default function BusMasterPage() {
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
                     <button onClick={() => setViewing(v)} className="btn-icon" title="View"><Eye size={14} /></button>
-                    <button onClick={() => handleEdit(v)} className="btn-icon" title="Edit"><Pencil size={14} /></button>
-                    <button onClick={() => { if (window.confirm('Delete this vehicle?')) deleteMutation.mutate(v.id) }} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={() => handleEdit(v)} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
+                    <button onClick={async () => { if (await confirmDelete('This vehicle will be permanently deleted.')) deleteMutation.mutate(v.id) }} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

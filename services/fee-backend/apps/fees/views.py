@@ -17,6 +17,7 @@ from .models import (
     StudentAdditionalHead, AdmitCard, IDCard,
     AdmissionQuery, FeePaid, FeePaidOnline, StudentFeeDetail, StudentFeeHeadMonthDiscount,
     DiscountCategory,
+    ExpenseHead, ExpenseSubhead, ExpenseAccount, DailyExpense,
 )
 from .serializers import (
     FeeHeadSerializer, FeeAmountSerializer, FeeStructureSerializer, DiscountHeadSerializer,
@@ -27,7 +28,8 @@ from .serializers import (
     UniformReturnSerializer,
     StudentAdditionalHeadSerializer, AdmitCardSerializer,
     AdmissionQuerySerializer, AdmissionQueryListSerializer, FeePaidSerializer,
-    StudentFeeHeadMonthDiscountSerializer, DiscountCategorySerializer
+    StudentFeeHeadMonthDiscountSerializer, DiscountCategorySerializer,
+    ExpenseHeadSerializer, ExpenseSubheadSerializer, ExpenseAccountSerializer, DailyExpenseSerializer,
 )
 from utils.permissions import IsSchoolAdmin, IsSchoolStaff
 from utils.student_auth import IsStudent
@@ -5684,3 +5686,90 @@ class FinalizeSalaryView(APIView):
         )
 
         return Response({'detail': f'Salary finalized for {count} staff.', 'count': count})
+
+
+# ---------------------------------------------------------------------------
+# Administration > Accounting > Daily Expense
+# ---------------------------------------------------------------------------
+
+class ExpenseHeadListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = ExpenseHeadSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ExpenseHead.objects.all()
+
+
+class ExpenseHeadDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ExpenseHeadSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ExpenseHead.objects.all()
+
+
+class ExpenseSubheadListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = ExpenseSubheadSerializer
+    permission_classes = [IsSchoolAdmin]
+
+    def get_queryset(self):
+        qs = ExpenseSubhead.objects.select_related('head').all()
+        head_id = self.request.query_params.get('head_id')
+        if head_id:
+            qs = qs.filter(head_id=head_id)
+        return qs
+
+
+class ExpenseSubheadDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ExpenseSubheadSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ExpenseSubhead.objects.all()
+
+
+class ExpenseAccountListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = ExpenseAccountSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ExpenseAccount.objects.all()
+
+
+class ExpenseAccountDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ExpenseAccountSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ExpenseAccount.objects.all()
+
+
+class TotalFeeCollectedView(APIView):
+    """GET — total fee collected school-wide (all sessions, FeePaid ledger).
+    Used by Define Accounts to default a new account's opening balance to
+    how much fee the school has actually collected so far."""
+    permission_classes = [IsSchoolAdmin]
+
+    def get(self, request):
+        total = FeePaid.objects.aggregate(total=Sum('amount'))['total'] or 0
+        return Response({'total_fee_collected': float(total)})
+
+
+class DailyExpenseListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
+    serializer_class = DailyExpenseSerializer
+    permission_classes = [IsSchoolAdmin]
+
+    def get_queryset(self):
+        qs = DailyExpense.objects.select_related('account', 'head', 'subhead').all()
+        params = self.request.query_params
+        if params.get('account_id'):
+            qs = qs.filter(account_id=params['account_id'])
+        if params.get('head_id'):
+            qs = qs.filter(head_id=params['head_id'])
+        if params.get('date_from'):
+            qs = qs.filter(date__gte=params['date_from'])
+        if params.get('date_to'):
+            qs = qs.filter(date__lte=params['date_to'])
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(
+            created_by=getattr(self.request.user, 'id', None),
+            session=serializer.validated_data.get('session') or current_session_year(),
+        )
+
+
+class DailyExpenseDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = DailyExpenseSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = DailyExpense.objects.all()

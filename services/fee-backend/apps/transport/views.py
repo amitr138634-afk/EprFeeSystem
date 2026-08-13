@@ -8,6 +8,7 @@ from .serializers import (
     TransportAttendanceSerializer, VehiclePartSerializer, VehicleMakeSerializer, VehicleModelSerializer
 )
 from utils.permissions import IsSchoolAdmin, IsSchoolStaff
+from utils.teacher_auth import IsTeacher
 from utils.session import SessionScopedMixin, current_session_year
 
 
@@ -104,6 +105,34 @@ class TransportAttendanceView(generics.ListCreateAPIView):
         return qs
 
 
+class MyInchargeRoutesView(APIView):
+    """Teacher App: routes the logged-in teacher is incharge of
+    (Route.incharge_staff_ids, set from Route Master's Incharge picker).
+    Feeds the Transport Attendance screen's route picker — a teacher only
+    ever sees/selects from these, enforced again server-side in
+    RouteAttendanceView below (not just hidden client-side)."""
+    permission_classes = [IsTeacher]
+
+    def get(self, request):
+        routes = Route.objects.filter(is_active=True, incharge_staff_ids__contains=[request.user.staff_id])
+        return Response(RouteSerializer(routes, many=True).data)
+
+
+def _teacher_route_forbidden(request, route_id):
+    """None if this request may act on route_id — a non-teacher (staff/admin)
+    always may; a teacher only if they're one of its incharge_staff_ids.
+    Otherwise a Response to return immediately."""
+    if not getattr(request.user, 'is_teacher', False):
+        return None
+    try:
+        route = Route.objects.get(id=route_id)
+    except Route.DoesNotExist:
+        return Response({'detail': 'Route not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if request.user.staff_id not in (route.incharge_staff_ids or []):
+        return Response({'detail': 'You are not the incharge of this route.'}, status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
 class RouteAttendanceView(APIView):
     """Route-wise transport attendance register.
 
@@ -114,7 +143,12 @@ class RouteAttendanceView(APIView):
             masters.AttendanceMaster.id (Present, Absent, Leave, etc. —
             admin-defined).
     POST {route_id, trip_type, date, records: [{student_id, status_id}]}
-         -> bulk upsert (one row per student per date+trip_type)."""
+         -> bulk upsert (one row per student per date+trip_type).
+
+    Callable by staff/admin for any route, or by a teacher — but only for a
+    route they're the incharge of (see _teacher_route_forbidden); teacher
+    tokens otherwise pass IsSchoolStaff too (TeacherPrincipal.role='staff'),
+    so that check is the real gate here, not the permission_classes list."""
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
@@ -127,6 +161,10 @@ class RouteAttendanceView(APIView):
         date = params.get('date') or str(timezone.now().date())
         if not route_id:
             return Response({'detail': 'route_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        forbidden = _teacher_route_forbidden(request, route_id)
+        if forbidden:
+            return forbidden
 
         default_status = AttendanceMaster.objects.filter(status_name__iexact='present').first() \
             or AttendanceMaster.objects.filter(status=True).order_by('id').first()
@@ -166,6 +204,10 @@ class RouteAttendanceView(APIView):
 
         if not route_id or not trip_type or not date:
             return Response({'detail': 'route_id, trip_type, and date are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        forbidden = _teacher_route_forbidden(request, route_id)
+        if forbidden:
+            return forbidden
 
         valid_status_ids = set(AttendanceMaster.objects.filter(status=True).values_list('id', flat=True))
         students = {s.id: s for s in Student.objects.filter(id__in=[r.get('student_id') for r in records])}

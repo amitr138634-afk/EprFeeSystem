@@ -373,7 +373,7 @@ export default function ApplyDiscountPage() {
                         onChange={e => updateRow(row.key, 'discount_amount', e.target.value)}
                       />
                     </div>
-                    <button type="button" onClick={() => removeRow(row.key)} className="mt-6 p-2 text-gray-400 hover:text-red-500 shrink-0"><Trash2 size={16} /></button>
+                    <button type="button" onClick={() => removeRow(row.key)} className="btn-icon-delete mt-6 shrink-0"><Trash2 size={16} /></button>
                   </div>
 
                   <div>
@@ -433,7 +433,7 @@ export default function ApplyDiscountPage() {
                             {availableHeads.map(h => <option key={h.head_number} value={h.head_number}>{h.head_name}</option>)}
                           </select>
                         </div>
-                        <button type="button" onClick={() => removeGroup(headNumber)} className="mt-6 p-2 text-gray-400 hover:text-red-500 shrink-0"><Trash2 size={16} /></button>
+                        <button type="button" onClick={() => removeGroup(headNumber)} className="btn-icon-delete mt-6 shrink-0"><Trash2 size={16} /></button>
                       </div>
 
                       <div className="space-y-2">
@@ -458,7 +458,7 @@ export default function ApplyDiscountPage() {
                                 />
                               </div>
                               <div className="col-span-2 flex justify-end">
-                                <button type="button" onClick={() => removeRow(row.key)} className="p-2 text-gray-400 hover:text-red-500"><Trash2 size={16} /></button>
+                                <button type="button" onClick={() => removeRow(row.key)} className="btn-icon-delete"><Trash2 size={16} /></button>
                               </div>
                             </div>
                           )

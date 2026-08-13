@@ -24,8 +24,17 @@ def has_panel_access(user_id, panel):
 
 
 def can_manage_access(user_id, panel='admin'):
-    ur = UserRole.objects.filter(user_id=user_id, panel=panel).first()
-    return bool(ur and ur.can_manage_access)
+    """False on any failure — a Super Admin has no associated school/tenant,
+    so UserRole (a tenant table) doesn't exist in whatever DB they're
+    currently querying (the central DB, since no tenant context was ever
+    set for them); querying it uncaught would 500 EffectiveMenusView for
+    every Super Admin login. Same fail-closed convention as
+    compute_effective_menus below."""
+    try:
+        ur = UserRole.objects.filter(user_id=user_id, panel=panel).first()
+        return bool(ur and ur.can_manage_access)
+    except Exception:
+        return False
 
 
 def effective_menu_ids(user_id, panel):

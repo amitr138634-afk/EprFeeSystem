@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { ArrowLeft, FileText, Upload, Trash2, CheckCircle2, ExternalLink } from 'lucide-react'
 import { feeApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function CertificateUploadPage() {
   const { studentId } = useParams()
@@ -130,8 +131,8 @@ export default function CertificateUploadPage() {
                 {cert.uploaded && (
                   <button
                     type="button"
-                    onClick={() => { if (window.confirm(`Remove ${cert.certificate_name}?`)) deleteMutation.mutate(cert.certificate_id) }}
-                    className="p-2 text-red-600 hover:bg-red-50 rounded flex-shrink-0"
+                    onClick={async () => { if (await confirmDelete(`${cert.certificate_name} will be permanently removed.`)) deleteMutation.mutate(cert.certificate_id) }}
+                    className="btn-icon-delete flex-shrink-0"
                     title="Remove"
                   >
                     <Trash2 size={16} />

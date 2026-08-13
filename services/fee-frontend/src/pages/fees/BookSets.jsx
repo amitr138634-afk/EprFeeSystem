@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
-  BookOpen, Plus, Pencil, Trash2, X, ChevronDown, ChevronUp,
+  BookOpen, Plus, Edit, Trash2, X, ChevronDown, ChevronUp,
   IndianRupee, Package, ToggleLeft, ToggleRight, BookMarked,
   Save, GraduationCap,
 } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = r => r.data.results || r.data
 const inr    = v => `₹${Number(v || 0).toLocaleString('en-IN')}`
@@ -194,12 +195,12 @@ export default function BookSets() {
                   {/* Actions */}
                   <div className="flex items-center justify-between pt-3 border-t border-border dark:border-gray-800">
                     <div className="flex gap-1">
-                      <button onClick={() => openEdit(bs)} className="btn-icon" title="Edit">
-                        <Pencil size={14} />
+                      <button onClick={() => openEdit(bs)} className="btn-icon-edit" title="Edit">
+                        <Edit size={14} />
                       </button>
                       <button
-                        onClick={() => { if (confirm(`Delete "${bs.name}"?`)) deleteMutation.mutate(bs.id) }}
-                        className="btn-icon hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                        onClick={async () => { if (await confirmDelete(`"${bs.name}" will be permanently deleted.`)) deleteMutation.mutate(bs.id) }}
+                        className="btn-icon-delete"
                         title="Delete"
                       >
                         <Trash2 size={14} />

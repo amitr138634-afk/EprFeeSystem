@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
-  Search, Users, Sparkles, Plus, Eye, Pencil, Trash2, X, UserPlus,
+  Search, Users, Sparkles, Plus, Eye, Edit, Trash2, X, UserPlus,
 } from 'lucide-react'
 import { feeApi, masterApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 
@@ -176,7 +177,7 @@ function GroupModal({ groupId, readOnly, onClose, onChanged }) {
                     <p className="text-xs text-gray-400">{m.admission_no} · Class {m.class_name}-{m.section}</p>
                   </div>
                   {!readOnly && (
-                    <button onClick={() => removeMutation.mutate(m.student_id)} className="p-1.5 text-gray-400 hover:text-red-500">
+                    <button onClick={() => removeMutation.mutate(m.student_id)} className="btn-icon-delete">
                       <Trash2 size={14} />
                     </button>
                   )}
@@ -335,10 +336,10 @@ export default function CreateSibling() {
                 <td>
                   <div className="flex items-center gap-1">
                     <button onClick={() => setViewGroup({ id: r.group_id, readOnly: true })} className="p-1.5 text-gray-400 hover:text-blue-600" title="View"><Eye size={14} /></button>
-                    <button onClick={() => setViewGroup({ id: r.group_id, readOnly: false })} className="p-1.5 text-gray-400 hover:text-indigo-600" title="Edit"><Pencil size={14} /></button>
+                    <button onClick={() => setViewGroup({ id: r.group_id, readOnly: false })} className="btn-icon-edit" title="Edit"><Edit size={14} /></button>
                     <button
-                      onClick={() => { if (confirm(`Delete sibling group ${r.group_code}? This removes all ${r.total_siblings} member(s) from the group.`)) deleteMutation.mutate(r.group_id) }}
-                      className="p-1.5 text-gray-400 hover:text-red-500" title="Delete"
+                      onClick={async () => { if (await confirmDelete(`Sibling group ${r.group_code} and all ${r.total_siblings} member(s) will be removed from the group.`)) deleteMutation.mutate(r.group_id) }}
+                      className="btn-icon-delete" title="Delete"
                     >
                       <Trash2 size={14} />
                     </button>

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Plus, Trash2, Check, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { libraryApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const STATUS_BADGE = {
@@ -74,7 +75,7 @@ export default function LibraryCopies() {
                   <td className="px-4 py-3 text-gray-600">{c.book_title}</td>
                   <td className="px-4 py-3 text-gray-500">{c.rack_name || '—'}</td>
                   <td className="px-4 py-3 text-center"><span className={`badge ${STATUS_BADGE[c.status] || 'badge-gray'} capitalize`}>{c.status}</span></td>
-                  <td className="px-4 py-3"><button onClick={() => { if (confirm('Delete copy?')) deleteMut.mutate(c.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={15} /></button></td>
+                  <td className="px-4 py-3"><button onClick={async () => { if (await confirmDelete('This copy will be permanently deleted.')) deleteMut.mutate(c.id) }} title="Delete" className="p-1.5 hover:bg-red-50 rounded text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={14} /></button></td>
                 </tr>
               ))}
             </tbody>

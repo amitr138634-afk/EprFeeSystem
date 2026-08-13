@@ -252,9 +252,9 @@ export default function SchoolList() {
           <button
             onClick={() => setEditSchool(row)}
             title="Edit school"
-            className="p-1.5 hover:bg-green-50 rounded-lg text-green-600 transition-colors"
+            className="p-1.5 hover:bg-blue-50 rounded text-blue-600 transition-colors"
           >
-            <Edit size={15} />
+            <Edit size={14} />
           </button>
           <button
             onClick={() => toggleMutation.mutate(row.id)}

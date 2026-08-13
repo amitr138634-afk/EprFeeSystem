@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Search, Save, Paperclip, Link2, Users, RefreshCw, Pencil, Trash2, X, ClipboardList } from 'lucide-react'
+import { BookOpen, Search, Save, Paperclip, Link2, Users, RefreshCw, Edit, Trash2, X, ClipboardList } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { academicsApi, studentApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data || []
 const today = () => new Date().toISOString().split('T')[0]
@@ -53,7 +54,7 @@ export default function CreateHomework() {
     } catch (e) { toast.error(e.response?.data?.detail || 'Failed to update') } finally { setSavingEdit(false) }
   }
   const onDelete = async (hw) => {
-    if (!window.confirm(`Delete homework for ${hw.subject_display} (${fmtDate(hw.homework_date)})?`)) return
+    if (!(await confirmDelete(`Delete homework for ${hw.subject_display} (${fmtDate(hw.homework_date)})?`))) return
     try { await academicsApi.deleteHomework(hw.id); toast.success('Deleted'); refetchExisting() }
     catch { toast.error('Failed to delete') }
   }
@@ -259,8 +260,8 @@ export default function CreateHomework() {
                   <td className="text-center"><span className="badge badge-green">{hw.assigned_count}</span></td>
                   <td className="text-center">
                     <div className="flex items-center justify-center gap-1">
-                      <button onClick={() => openEdit(hw)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800" title="Edit"><Pencil size={14} /></button>
-                      <button onClick={() => onDelete(hw)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                      <button onClick={() => openEdit(hw)} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Edit"><Edit size={14} /></button>
+                      <button onClick={() => onDelete(hw)} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Delete"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

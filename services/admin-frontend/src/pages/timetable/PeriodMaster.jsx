@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Edit2, Trash2, X, Check, Clock } from 'lucide-react'
+import { Plus, Edit, Trash2, X, Check, Clock } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { timetableApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const EMPTY_FORM = { name: '', start_time: '', end_time: '', order: '' }
 
@@ -218,12 +219,12 @@ export default function PeriodMaster() {
                             onClick={() => startEdit(p)}
                             title="Edit"
                           >
-                            <Edit2 size={14} />
+                            <Edit size={14} />
                           </button>
                           <button
                             className="p-1.5 hover:bg-red-50 rounded text-red-500"
-                            onClick={() => {
-                              if (window.confirm(`Delete period "${p.name}"?`)) deleteMutation.mutate(p.id)
+                            onClick={async () => {
+                              if (await confirmDelete(`Period "${p.name}" will be permanently deleted.`)) deleteMutation.mutate(p.id)
                             }}
                             title="Delete"
                           >

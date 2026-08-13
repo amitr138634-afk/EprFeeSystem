@@ -83,3 +83,10 @@ class SubstituteTeacher(models.Model):
 
     class Meta:
         db_table = 'substitute_teachers'
+        # A given class-section-day-period slot (== one Timetable row) can
+        # only ever have ONE substitute on a given date — previously
+        # unconstrained, which let two different substitutes get saved for
+        # the exact same slot with no warning (reported live). DB-level
+        # backstop; SubstituteTeacherSerializer.validate() gives the
+        # friendly error before this constraint would ever be hit.
+        unique_together = ['timetable', 'date']

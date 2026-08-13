@@ -4,6 +4,7 @@ import { masterApi } from '../../services/api'
 import toast from 'react-hot-toast'
 import { Plus, Trash2, Power, X, Save, Layers } from 'lucide-react'
 import MultiSelect from '../../components/common/MultiSelect'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function SectionMaster() {
   const [showModal, setShowModal] = useState(false)
@@ -141,7 +142,7 @@ export default function SectionMaster() {
                 <td className="text-center">
                   <div className="flex items-center justify-center gap-1">
                     <button onClick={() => toggleStatusMutation.mutate(section.id)} className="btn-icon" title="Toggle status"><Power size={14} /></button>
-                    <button onClick={() => confirm(`Delete ${section.section_name}?`) && deleteMutation.mutate(section.id)} className="btn-icon hover:text-red-600 hover:bg-red-50" title="Delete"><Trash2 size={14} /></button>
+                    <button onClick={async () => (await confirmDelete(`Section "${section.section_name}" will be permanently deleted.`)) && deleteMutation.mutate(section.id)} className="btn-icon-delete" title="Delete"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

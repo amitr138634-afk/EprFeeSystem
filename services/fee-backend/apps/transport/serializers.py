@@ -36,10 +36,18 @@ class StopSerializer(serializers.ModelSerializer):
 class RouteSerializer(serializers.ModelSerializer):
     stops = StopSerializer(many=True, read_only=True)
     vehicle_no = serializers.CharField(source='vehicle.bus_no', read_only=True)
+    incharge_names = serializers.SerializerMethodField()
 
     class Meta:
         model = Route
         fields = '__all__'
+
+    def get_incharge_names(self, obj):
+        if not obj.incharge_staff_ids:
+            return []
+        from apps.fees.models import StaffProxy
+        staff = StaffProxy.objects.filter(id__in=obj.incharge_staff_ids)
+        return [f'{s.first_name} {s.last_name}'.strip() for s in staff]
 
 
 class StudentTransportSerializer(serializers.ModelSerializer):

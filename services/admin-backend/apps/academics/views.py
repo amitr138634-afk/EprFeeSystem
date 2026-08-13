@@ -771,10 +771,10 @@ class ReportCardView(APIView):
             remarks_map[student_id] = text
 
         attendance_map = {
-            r['student_id']: {'present': r['present'], 'total': r['total']}
+            r['stu_id']: {'present': r['present'], 'total': r['total']}
             for r in (
-                StudentAttendance.objects.filter(student_id__in=student_ids)
-                .values('student_id')
+                StudentAttendance.objects.filter(stu_id__in=student_ids)
+                .values('stu_id')
                 .annotate(
                     total=models.Count('id'),
                     present=models.Count('id', filter=Q(status__in=['present', 'late', 'half_day'])),

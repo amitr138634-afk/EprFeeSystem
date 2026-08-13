@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Edit2, Trash2, Check, Loader2, Layers, Search } from 'lucide-react'
+import { Plus, Edit, Trash2, Check, Loader2, Layers, Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { libraryApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const listOf = (r) => r.data.results || r.data
 const EMPTY = { title: '', isbn: '', author: '', publisher: '', category: '', language: '', edition: '', publication_year: '' }
@@ -96,8 +97,8 @@ export default function LibraryBooks() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-0.5">
                       <button onClick={() => navigate(`/library/copies?book=${b.id}`)} title="Manage copies" className="p-1.5 hover:bg-indigo-50 rounded text-indigo-500"><Layers size={15} /></button>
-                      <button onClick={() => openEdit(b)} className="p-1.5 hover:bg-blue-50 rounded text-blue-500"><Edit2 size={15} /></button>
-                      <button onClick={() => { if (confirm('Delete book?')) deleteMut.mutate(b.id) }} className="p-1.5 hover:bg-red-50 rounded text-red-400"><Trash2 size={15} /></button>
+                      <button onClick={() => openEdit(b)} title="Edit" className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={14} /></button>
+                      <button onClick={async () => { if (await confirmDelete('This book will be permanently deleted.')) deleteMut.mutate(b.id) }} title="Delete" className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

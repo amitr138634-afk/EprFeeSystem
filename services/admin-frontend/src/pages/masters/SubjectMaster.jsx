@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit, Trash2, X, AlertCircle } from 'lucide-react'
 import api from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 export default function SubjectMaster() {
   const [showModal, setShowModal] = useState(false)
@@ -73,8 +74,8 @@ export default function SubjectMaster() {
     }
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this subject?')) {
+  const handleDelete = async (id) => {
+    if (await confirmDelete('This subject will be permanently deleted.')) {
       deleteMutation.mutate(id)
     }
   }
@@ -127,19 +128,23 @@ export default function SubjectMaster() {
                       {subject.status === 'active' ? 'Active' : 'Inactive'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right space-x-2">
-                    <button
-                      onClick={() => openModal(subject)}
-                      className="text-blue-600 hover:text-blue-800"
-                    >
-                      <Edit size={18} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(subject.id)}
-                      className="text-red-600 hover:text-red-800"
-                    >
-                      <Trash2 size={18} />
-                    </button>
+                  <td className="px-6 py-4 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => openModal(subject)}
+                        title="Edit"
+                        className="p-1.5 hover:bg-blue-50 rounded text-blue-600"
+                      >
+                        <Edit size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(subject.id)}
+                        title="Delete"
+                        className="p-1.5 hover:bg-red-50 rounded text-red-500"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))

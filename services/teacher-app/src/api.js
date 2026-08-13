@@ -106,11 +106,17 @@ export const teacherApi = {
   attendanceRegister: (params) => api.get('/attendance/students/register/', { params }),
 }
 
-// Fee Panel data (fee-backend) — currently just the Defaulter List, scoped
-// server-side to the teacher's own Class Teacher assignment same as
-// everything else above (never a class/section param from here).
+// Fee Panel data (fee-backend) — Defaulter List (scoped to the teacher's
+// Class Teacher assignment) and Transport Attendance (scoped to routes
+// they're the incharge of via Route Master's Incharge picker) — same
+// "server enforces the scope, never a client param" rule as everything
+// else in this file.
 export const feeApi = {
   myClassDefaulters: (params) => feeApiClient.get('/fees/defaulters/my-class/', { params }),
+  myInchargeRoutes: () => feeApiClient.get('/transport/my-incharge-routes/'),
+  routeAttendance: (params) => feeApiClient.get('/transport/attendance/route/', { params }),
+  saveRouteAttendance: (data) => feeApiClient.post('/transport/attendance/route/', data),
+  attendanceStatusOptions: () => feeApiClient.get('/masters/attendance-status/'),
 }
 
 export default api

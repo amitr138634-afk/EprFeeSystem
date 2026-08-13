@@ -158,7 +158,16 @@ class EffectiveMenusView(APIView):
         from apps.rbac_tenant.services import compute_effective_menus, can_manage_access
         menus = compute_effective_menus(request.user.id, settings.RBAC_PANEL)
         cma = can_manage_access(request.user.id, settings.RBAC_PANEL)
-        return Response({'menus': menus, 'can_manage_access': cma})
+        # ALL panels this user has (not just this one) — powers the "Switch
+        # Panel" link for a both-panels user. Own try/except: a Super Admin
+        # has no tenant context, so this must fail closed to [] rather than
+        # 500 (same reasoning as can_manage_access's fail-closed wrapper).
+        try:
+            from apps.rbac_tenant.models import UserRole
+            panels = list(UserRole.objects.filter(user_id=request.user.id).values_list('panel', flat=True))
+        except Exception:
+            panels = []
+        return Response({'menus': menus, 'can_manage_access': cma, 'panels': panels})
 
 
 class ChangePasswordView(APIView):
@@ -185,7 +194,20 @@ class UserListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         if self.request.user.role == 'super_admin':
             return User.objects.all().order_by('-created_at')
-        return User.objects.filter(school_id=self.request.user.school_id).order_by('-created_at')
+        qs = User.objects.filter(school_id=self.request.user.school_id).order_by('-created_at')
+        # ?panel=admin|fees — used by the Fees Panel's User Menu Access page
+        # so an Access-Control holder only ever sees users who actually
+        # have that panel. Caller's tenant context is already their own
+        # school (set by TenantMiddleware from their JWT).
+        panel = self.request.query_params.get('panel')
+        if panel in ('admin', 'fees'):
+            from apps.rbac_tenant.models import UserRole
+            candidate_ids = list(qs.values_list('id', flat=True))
+            allowed_ids = set(
+                UserRole.objects.filter(user_id__in=candidate_ids, panel=panel).values_list('user_id', flat=True)
+            )
+            qs = qs.filter(id__in=allowed_ids)
+        return qs
 
     def perform_create(self, serializer):
         if self.request.user.role == 'school_admin':

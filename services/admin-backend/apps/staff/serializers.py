@@ -1,5 +1,6 @@
+from django.db.models import Q
 from rest_framework import serializers
-from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest
+from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest, ShiftAssignment
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -34,8 +35,9 @@ class StaffSerializer(serializers.ModelSerializer):
     full_name = serializers.ReadOnlyField()
     department_name = serializers.CharField(source='department.name', read_only=True)
     designation_name = serializers.CharField(source='designation.name', read_only=True)
-    class_name = serializers.CharField(source='class_assigned.class_name', read_only=True)
-    section_name = serializers.CharField(source='section_assigned.section_name', read_only=True)
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+    section_name = serializers.CharField(source='sec_id.section', read_only=True)
+    blood_group_name = serializers.CharField(source='blood_group.name', read_only=True)
     # `subjects` itself (a plain PrimaryKeyRelatedField list, via fields='__all__')
     # is what's read/written for the multi-select; this is just for display.
     subject_names = serializers.SerializerMethodField()
@@ -63,8 +65,8 @@ class StaffListSerializer(serializers.ModelSerializer):
     full_name = serializers.ReadOnlyField()
     department_name = serializers.CharField(source='department.name', read_only=True)
     designation_name = serializers.CharField(source='designation.name', read_only=True)
-    class_name = serializers.CharField(source='class_assigned.class_name', read_only=True)
-    section_name = serializers.CharField(source='section_assigned.section_name', read_only=True)
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+    section_name = serializers.CharField(source='sec_id.section', read_only=True)
     subject_names = serializers.SerializerMethodField()
 
     class Meta:
@@ -83,6 +85,42 @@ class ShiftSerializer(serializers.ModelSerializer):
     class Meta:
         model = Shift
         fields = '__all__'
+
+
+class ShiftAssignmentSerializer(serializers.ModelSerializer):
+    staff_name = serializers.CharField(source='staff.full_name', read_only=True)
+    employee_id = serializers.CharField(source='staff.employee_id', read_only=True)
+    shift_name = serializers.CharField(source='shift.name', read_only=True)
+    shift_timing = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShiftAssignment
+        fields = '__all__'
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_shift_timing(self, obj):
+        return f'{obj.shift.start_time.strftime("%H:%M")} - {obj.shift.end_time.strftime("%H:%M")}'
+
+    def validate(self, attrs):
+        staff = attrs.get('staff', getattr(self.instance, 'staff', None))
+        effective_from = attrs.get('effective_from', getattr(self.instance, 'effective_from', None))
+        effective_to = attrs.get('effective_to', getattr(self.instance, 'effective_to', None))
+        status = attrs.get('status', getattr(self.instance, 'status', 'active'))
+        if status == 'active' and staff and effective_from:
+            # Overlap check: any other active row for this staff whose range
+            # intersects [effective_from, effective_to or +inf).
+            qs = ShiftAssignment.objects.filter(staff=staff, status='active')
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            qs = qs.filter(Q(effective_to__isnull=True) | Q(effective_to__gte=effective_from))
+            if effective_to:
+                qs = qs.filter(effective_from__lte=effective_to)
+            if qs.exists():
+                raise serializers.ValidationError(
+                    'This staff member already has an active shift assignment overlapping these dates. '
+                    'End the existing assignment first or adjust the date range.'
+                )
+        return attrs
 
 
 class LeaveTypeSerializer(serializers.ModelSerializer):

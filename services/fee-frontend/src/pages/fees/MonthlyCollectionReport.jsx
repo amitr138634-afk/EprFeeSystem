@@ -25,8 +25,8 @@ export default function MonthlyCollectionReport() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
   }
 
   const { data, isLoading } = useQuery({

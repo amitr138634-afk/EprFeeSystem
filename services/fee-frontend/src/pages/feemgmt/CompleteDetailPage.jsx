@@ -174,14 +174,14 @@ export default function CompleteDetailPage() {
                 <label className="form-label">House</label>
                 <select className="form-select" value={form.house || ''} onChange={e => set('house', e.target.value)}>
                   <option value="">Select House</option>
-                  {houses.map(h => <option key={h.id} value={h.house_name}>{h.house_name}</option>)}
+                  {houses.map(h => <option key={h.id} value={h.id}>{h.house_name}</option>)}
                 </select>
               </div>
               <div>
                 <label className="form-label">Blood Group</label>
                 <select className="form-select" value={form.blood_group || ''} onChange={e => set('blood_group', e.target.value)}>
                   <option value="">Select Blood Group</option>
-                  {bloodGroups.map(b => <option key={b.id} value={b.name}>{b.name}</option>)}
+                  {bloodGroups.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
               </div>
             </div>
@@ -239,11 +239,11 @@ export default function CompleteDetailPage() {
               <div><label className="form-label">Admission Date</label><input type="date" className="form-input" value={form.admission_date || ''} onChange={e => set('admission_date', e.target.value)} /></div>
               <div>
                 <label className="form-label">Status</label>
-                <select className="form-select" value={form.status} onChange={e => set('status', e.target.value)}>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="tc_issued">TC Issued</option>
+                <select className="form-select" value={form.is_shown} onChange={e => set('is_shown', e.target.value)} disabled={form.tc_issue === 'YES'}>
+                  <option value="YES">Active</option>
+                  <option value="NO">Inactive</option>
                 </select>
+                {form.tc_issue === 'YES' && <p className="text-xs text-gray-500 mt-1">TC Issued — generate a Transfer Certificate to change this.</p>}
               </div>
             </div>
           </div>

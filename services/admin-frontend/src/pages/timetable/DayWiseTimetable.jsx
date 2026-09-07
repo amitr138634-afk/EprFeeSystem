@@ -35,7 +35,7 @@ export default function DayWiseTimetable() {
   const { data: timetableEntries = [], isLoading } = useQuery({
     queryKey: ['day-timetable', selectedDay, sessionYear],
     queryFn: () => api.get('/timetable/', {
-      params: { day: selectedDay, session_year: sessionYear }
+      params: { day: selectedDay, session: sessionYear }
     }).then(r => r.data.results || r.data),
     enabled: showTimetable,
   })
@@ -45,8 +45,8 @@ export default function DayWiseTimetable() {
   }
 
   const getTimetableCellForClass = (classId, periodId) => {
-    return timetableEntries.find(entry => 
-      entry.class_ref === classId && entry.period === periodId
+    return timetableEntries.find(entry =>
+      entry.class_id === classId && entry.period === periodId
     )
   }
 

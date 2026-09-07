@@ -49,7 +49,7 @@ export default function PayFee() {
     if (!classId) { setError('Please select a class'); return }
     setLoading(true); setError(''); setSearched(false); setFilter('')
     try {
-      const res = await api.get('/fees/students/by-class/', { params: { class_name: classId, session: activeSession } })
+      const res = await api.get('/fees/students/by-class/', { params: { class_id: classId, session: activeSession } })
       setStudents(res.data)
       setSearched(true)
     } catch {

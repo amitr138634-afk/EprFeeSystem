@@ -1,9 +1,75 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { ArrowLeft, Save } from 'lucide-react'
+import { ArrowLeft, Save, Eye, EyeOff, ChevronDown, CheckSquare, Square, Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { staffApi, studentApi, timetableApi } from '../../services/api'
+
+/* ── Subjects multi-select dropdown (compact checkbox list in a popover) ── */
+function SubjectPicker({ options, selected, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const onClickOutside = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onClickOutside)
+    return () => document.removeEventListener('mousedown', onClickOutside)
+  }, [])
+
+  const filtered = options.filter(o => o.name.toLowerCase().includes(search.toLowerCase()))
+  const isSelected = id => selected.includes(id)
+  const toggle = id => onChange(isSelected(id) ? selected.filter(x => x !== id) : [...selected, id])
+  const selectAll = () => onChange(options.map(o => o.id))
+  const clearAll = () => onChange([])
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs text-gray-700 hover:border-blue-400 transition-colors bg-white"
+      >
+        <span>{selected.length === 0 ? 'Select subjects…' : `${selected.length} subject${selected.length > 1 ? 's' : ''} selected`}</span>
+        <ChevronDown size={12} className={`text-gray-400 transition-transform duration-200 shrink-0 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute top-[calc(100%+4px)] left-0 z-40 w-full min-w-[220px] bg-white rounded-lg border border-gray-200 shadow-xl overflow-hidden">
+          <div className="p-1.5 border-b border-gray-100">
+            <div className="relative">
+              <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                autoFocus
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search subjects…"
+                className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-gray-200 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500"
+              />
+            </div>
+            <div className="flex gap-1.5 mt-1.5">
+              <button type="button" onClick={selectAll} className="flex-1 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">Select All</button>
+              <button type="button" onClick={clearAll} className="flex-1 py-1 text-[11px] font-medium text-gray-500 hover:bg-gray-100 rounded-lg transition-colors">Clear All</button>
+            </div>
+          </div>
+          <div className="max-h-36 overflow-y-auto p-1">
+            {filtered.map(o => (
+              <label key={o.id} className="flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
+                <button type="button" onClick={() => toggle(o.id)} className="shrink-0">
+                  {isSelected(o.id)
+                    ? <CheckSquare size={13} className="text-blue-600" />
+                    : <Square size={13} className="text-gray-300" />}
+                </button>
+                <span className="text-xs text-gray-700">{o.name}</span>
+              </label>
+            ))}
+            {filtered.length === 0 && <p className="text-xs text-gray-400 text-center py-2">No subjects match</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const TABS = [
   { id: 'personal', label: 'Personal Information' },
@@ -17,6 +83,7 @@ export default function AddEditStaff() {
   const navigate = useNavigate()
   const isEdit = !!id
   const [activeTab, setActiveTab] = useState('personal')
+  const [showPassword, setShowPassword] = useState(false)
   
   const [form, setForm] = useState({
     // Personal
@@ -51,8 +118,8 @@ export default function AddEditStaff() {
     department: '',
     designation: '',
     staff_type: 'teaching',
-    class_assigned: '',
-    section_assigned: '',
+    class_id: '',
+    sec_id: '',
     subjects: [],
     joining_date: '',
     status: 'active',
@@ -97,14 +164,19 @@ export default function AddEditStaff() {
   })
 
   const { data: availableSections = [] } = useQuery({
-    queryKey: ['section-masters', form.class_assigned],
-    queryFn: () => studentApi.sectionMasters({ class_id: form.class_assigned }).then(r => r.data.results || r.data),
-    enabled: !!form.class_assigned,
+    queryKey: ['section-masters', form.class_id],
+    queryFn: () => studentApi.sectionMasters({ class_id: form.class_id }).then(r => r.data.results || r.data),
+    enabled: !!form.class_id,
   })
 
   const { data: subjectOptions = [] } = useQuery({
     queryKey: ['timetable-subjects'],
     queryFn: () => timetableApi.subjects().then(r => (r.data.results || r.data).filter(s => s.status === 'active')),
+  })
+
+  const { data: bloodGroups = [] } = useQuery({
+    queryKey: ['blood-groups'],
+    queryFn: () => studentApi.bloodGroups().then(r => (r.data.results || r.data).filter(b => b.status)),
   })
 
   // Filter designations based on selected department
@@ -149,8 +221,8 @@ export default function AddEditStaff() {
         department: staffData.department || '',
         designation: staffData.designation || '',
         staff_type: staffData.staff_type || 'teaching',
-        class_assigned: staffData.class_assigned || '',
-        section_assigned: staffData.section_assigned || '',
+        class_id: staffData.class_id || '',
+        sec_id: staffData.sec_id || '',
         subjects: staffData.subjects || [],
         joining_date: staffData.joining_date || '',
         status: staffData.status || 'active',
@@ -226,17 +298,10 @@ export default function AddEditStaff() {
         newForm.designation = ''
       }
       // Reset section when class changes
-      if (name === 'class_assigned') {
-        newForm.section_assigned = ''
+      if (name === 'class_id') {
+        newForm.sec_id = ''
       }
       return newForm
-    })
-  }
-
-  const toggleSubject = (subjectId) => {
-    setForm(p => {
-      const exists = p.subjects.includes(subjectId)
-      return { ...p, subjects: exists ? p.subjects.filter(id => id !== subjectId) : [...p.subjects, subjectId] }
     })
   }
 
@@ -336,7 +401,12 @@ export default function AddEditStaff() {
                 </div>
                 <div>
                   <label className="form-label">Blood Group</label>
-                  <input name="blood_group" value={form.blood_group} onChange={handleChange} className="form-input" placeholder="e.g., A+, B-" />
+                  <select name="blood_group" value={form.blood_group} onChange={handleChange} className="form-input">
+                    <option value="">-- Select Blood Group --</option>
+                    {bloodGroups.map(bg => (
+                      <option key={bg.id} value={bg.id}>{bg.name}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -488,7 +558,7 @@ export default function AddEditStaff() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="form-label">Class Assigned</label>
-                  <select name="class_assigned" value={form.class_assigned} onChange={handleChange} className="form-input">
+                  <select name="class_id" value={form.class_id} onChange={handleChange} className="form-input">
                     <option value="">-- Select Class (Optional) --</option>
                     {classes.map(cls => (
                       <option key={cls.id} value={cls.id}>{cls.class_name}</option>
@@ -497,47 +567,27 @@ export default function AddEditStaff() {
                 </div>
                 <div>
                   <label className="form-label">Section Assigned</label>
-                  <select name="section_assigned" value={form.section_assigned} onChange={handleChange} className="form-input" disabled={!form.class_assigned}>
-                    <option value="">-- {form.class_assigned ? 'Select Section (Optional)' : 'First Select Class'} --</option>
+                  <select name="sec_id" value={form.sec_id} onChange={handleChange} className="form-input" disabled={!form.class_id}>
+                    <option value="">-- {form.class_id ? 'Select Section (Optional)' : 'First Select Class'} --</option>
                     {availableSections.map(sec => (
-                      <option key={sec.id} value={sec.id}>{sec.section_name}</option>
+                      <option key={sec.id} value={sec.section_master}>{sec.section_name}</option>
                     ))}
                   </select>
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="form-label mb-0">Subjects</label>
-                  {subjectOptions.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setForm(p => ({ ...p, subjects: p.subjects.length === subjectOptions.length ? [] : subjectOptions.map(s => s.id) }))}
-                      className="text-xs font-semibold text-blue-600 hover:text-blue-700"
-                    >
-                      {form.subjects.length === subjectOptions.length ? 'Clear All' : 'Select All'}
-                    </button>
-                  )}
-                </div>
+                <label className="form-label">Subjects</label>
                 <p className="text-xs text-gray-400 mb-2">Subjects (from Timetable) this staff member teaches — drives what's available to them in Marks Feeding.</p>
                 {subjectOptions.length === 0 ? (
                   <p className="text-sm text-gray-400">No subjects found. Add subjects in the Timetable module first.</p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {subjectOptions.map(subj => {
-                      const checked = form.subjects.includes(subj.id)
-                      return (
-                        <label
-                          key={subj.id}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm cursor-pointer ${
-                            checked ? 'bg-blue-50 border-blue-400 text-blue-700' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <input type="checkbox" className="hidden" checked={checked} onChange={() => toggleSubject(subj.id)} />
-                          {subj.name}
-                        </label>
-                      )
-                    })}
+                  <div className="max-w-xs">
+                    <SubjectPicker
+                      options={subjectOptions}
+                      selected={form.subjects}
+                      onChange={(ids) => setForm(p => ({ ...p, subjects: ids }))}
+                    />
                   </div>
                 )}
               </div>
@@ -585,7 +635,21 @@ export default function AddEditStaff() {
                   </div>
                   <div>
                     <label className="form-label">Password</label>
-                    <input name="password" value={form.password} onChange={handleChange} className="form-input" placeholder="login password" autoComplete="new-password" />
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        name="password" value={form.password} onChange={handleChange}
+                        className="form-input pr-10" placeholder="login password" autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(v => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

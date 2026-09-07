@@ -27,7 +27,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.masters.models import ClassMaster, Student
+from apps.masters.models import Student
 from apps.fees.models import FeeAmount, FeeHead, StudentFeeDetail
 
 DEFAULT_HEAD_NAMES = ['Tuition Fee', 'Admission Fee', 'Development Fee']
@@ -51,7 +51,7 @@ class Command(BaseCommand):
         session_filter = options.get('session')
         dry_run = options.get('dry_run')
 
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session_filter:
             students = students.filter(session=session_filter)
 
@@ -101,76 +101,54 @@ class Command(BaseCommand):
                 f'{len(skipped)} student(s) skipped — no fee structure configured for their class:'
             ))
             for s in skipped[:20]:
-                self.stdout.write(f'  - {s.admission_no} {s.student_name} (class_id={s.class_name}, type={s.type}, session={s.session})')
+                self.stdout.write(f'  - {s.admission_no} {s.student_name} (class_id={s.class_id_id}, type={s.type}, session={s.session})')
             if len(skipped) > 20:
                 self.stdout.write(f'  ... and {len(skipped) - 20} more')
 
     def _ensure_fee_amount_exists(self, student):
         """Called only when this student's class has no *valid* FeeAmount
         (all real head-name matches exhausted) — defines a minimal structure
-        for it from the session's current FeeHead names."""
-        try:
-            class_id = int(student.class_name)
-        except (TypeError, ValueError):
-            return
-
-        class_master = ClassMaster.objects.filter(id=class_id).first()
-        class_name = class_master.class_name if class_master else student.class_name
-
+        for it from the session's current FeeHead names. FeeAmount is now one
+        wide row per class+type+session (head1_apr..head20_mar), matching
+        StudentFeeDetail's convention — not one row per head."""
         fee_head = FeeHead.objects.filter(session=student.session).first()
-        head_names = [
-            getattr(fee_head, f'head{i}') for i in range(1, 21)
+        head_count = len([
+            1 for i in range(1, 21)
             if fee_head and getattr(fee_head, f'head{i}')
-        ] or DEFAULT_HEAD_NAMES
+        ]) or len(DEFAULT_HEAD_NAMES)
 
-        for head in head_names[:20]:
+        fee_data = {}
+        for i in range(1, head_count + 1):
             monthly = Decimal(random.randint(200, 3000))
-            FeeAmount.objects.create(
-                class_id=class_id, class_name=class_name, type=student.type,
-                session=student.session, head_name=head, frequency='monthly',
-                april=monthly, may=monthly, june=monthly, july=monthly, august=monthly,
-                september=monthly, october=monthly, november=monthly, december=monthly,
-                january=monthly, february=monthly, march=monthly,
-            )
+            for month_abbr in MONTHS_MAP.values():
+                fee_data[f'head{i}_{month_abbr}'] = monthly
+
+        from apps.fees.views import normalize_fee_type
+        FeeAmount.objects.update_or_create(
+            class_id_id=student.class_id_id, type=normalize_fee_type(student.type), session=student.session,
+            defaults=fee_data,
+        )
 
     def _resolve_fee_amounts(self, student):
-        try:
-            class_id = int(student.class_name)
-        except (TypeError, ValueError):
+        from apps.fees.views import get_class_fee_amounts, normalize_fee_type
+
+        if student.class_id_id is None:
             return []
 
-        def valid_heads_for(session):
-            """Heads no longer listed in that session's Fee Heads config are
-            orphaned leftovers (e.g. from before Fee Heads was edited) and
-            must not be surfaced as phantom heads on a student's bill."""
-            fee_head = FeeHead.objects.filter(session=session).first()
-            if not fee_head:
-                return None
-            return {getattr(fee_head, f'head{i}') for i in range(1, 21) if getattr(fee_head, f'head{i}')}
+        result = get_class_fee_amounts(student.class_id, student.session, type=student.type)
+        if result:
+            return result
 
-        def filtered(qs, session):
-            heads = valid_heads_for(session)
-            return qs.filter(head_name__in=heads) if heads is not None else qs
+        latest = FeeAmount.objects.filter(class_id=student.class_id_id, type=normalize_fee_type(student.type)).order_by('-session').first()
+        if latest:
+            result = get_class_fee_amounts(student.class_id, latest.session, type=student.type)
+            if result:
+                return result
 
-        qs = filtered(
-            FeeAmount.objects.filter(class_id=class_id, type=student.type, session=student.session).order_by('id'),
-            student.session,
-        )
-        if qs.exists():
-            return list(qs[:20])
-
-        qs = FeeAmount.objects.filter(class_id=class_id, type=student.type).order_by('-session', 'id')
-        if qs.exists():
-            latest_session = qs.first().session
-            qs = filtered(qs.filter(session=latest_session).order_by('id'), latest_session)
-            if qs.exists():
-                return list(qs[:20])
-
-        qs = FeeAmount.objects.filter(class_id=class_id).order_by('-session', 'id')
-        if qs.exists():
-            latest_session = qs.first().session
-            qs = filtered(qs.filter(session=latest_session).order_by('id'), latest_session)
-            if qs.exists():
-                return list(qs[:20])
+        latest = FeeAmount.objects.filter(class_id=student.class_id_id).order_by('-session').first()
+        if latest:
+            result = get_class_fee_amounts(student.class_id, latest.session, type=latest.type)
+            if result:
+                return result
 
         return []

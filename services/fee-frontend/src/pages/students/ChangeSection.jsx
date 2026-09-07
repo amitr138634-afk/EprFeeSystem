@@ -39,7 +39,7 @@ export default function ChangeSection() {
   } = useQuery({
     queryKey: ['change-section-students', className, fromSection],
     queryFn: () =>
-      feeApi.getSectionStudents({ class_name: className, section: fromSection })
+      feeApi.getSectionStudents({ class_id: className, section_id: fromSection })
         .then(r => Array.isArray(r.data) ? r.data : r.data?.results || []),
     enabled: !!(className && fromSection),
     staleTime: 0,
@@ -80,7 +80,7 @@ export default function ChangeSection() {
   /* ── convert ── */
   const convertMutation = useMutation({
     mutationFn: () =>
-      feeApi.changeSection({ class_name: className, from_section: fromSection, to_section: toSection, student_ids: selected }),
+      feeApi.changeSection({ class_id: className, from_section_id: fromSection, to_section_id: toSection, student_ids: selected }),
     onSuccess: res => {
       const count = res.data?.count ?? selected.length
       toast.success(`${count} student${count !== 1 ? 's' : ''} moved to section ${toSection}!`)

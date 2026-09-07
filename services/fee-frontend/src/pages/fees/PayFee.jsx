@@ -119,7 +119,7 @@ export default function PayFee() {
             >
               <option value="">-- Select Class --</option>
               {classes.map((cls) => (
-                <option key={cls.id} value={cls.class_name}>
+                <option key={cls.id} value={cls.id}>
                   {cls.class_name}
                 </option>
               ))}

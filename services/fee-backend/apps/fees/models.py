@@ -3,21 +3,21 @@ from django.utils import timezone
 
 
 class FeeAmount(models.Model):
-    FREQUENCY_CHOICES = [
-        ('one_time', 'One Time'),
-        ('monthly', 'Monthly'),
-        ('quarterly', 'Quarterly'),
-        ('yearly', 'Yearly'),
-    ]
-    
+    # Stored value is upper-case ('OLD'/'NEW'), unlike Student.type/
+    # AdmissionQuery.type which stay lowercase ('old'/'new') — every place
+    # that filters/creates a FeeAmount row from one of those normalizes the
+    # value to this table's convention first (see normalize_fee_type() in
+    # apps/fees/views.py).
     TYPE_CHOICES = [
-        ('old', 'Old'),
-        ('new', 'New'),
+        ('OLD', 'OLD'),
+        ('NEW', 'NEW'),
     ]
-    
+
     # id auto-increment by default
-    class_id = models.IntegerField()
-    class_name = models.CharField(max_length=100)
+    # One row per class+type+session. class_id/sec_id are real FKs — no more
+    # class_name text column. Columns: head1_apr to head20_mar (20 heads ×
+    # 12 months = 240 fee columns), same convention as StudentFeeDetail.
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='fee_amounts')
     type = models.CharField(max_length=10, choices=TYPE_CHOICES)
     # blank=True, default='': not user-entered — SessionScopedMixin.perform_create
     # injects the active session server-side (see FeeAmountListCreateView).
@@ -27,32 +27,296 @@ class FeeAmount(models.Model):
     # alone (which is enough for FeeHead.session, a plain unique=True field) is
     # not enough here, since unique_together goes through a different code path.
     session = models.CharField(max_length=20, blank=True, default='')
-    head_name = models.CharField(max_length=100)  # From FeeHead.head1 to head20
-    frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES)
-    
-    # Month-wise amounts (April to March)
-    april = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    june = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    july = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    august = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    september = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    october = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    november = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    december = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    january = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    february = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    march = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    
+
+    # Head 1 - Months (April to March)
+    head1_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head1_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 2 - Months (April to March)
+    head2_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head2_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 3 - Months (April to March)
+    head3_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head3_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 4 - Months (April to March)
+    head4_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head4_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 5 - Months (April to March)
+    head5_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head5_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 6 - Months (April to March)
+    head6_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head6_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 7 - Months (April to March)
+    head7_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head7_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 8 - Months (April to March)
+    head8_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head8_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 9 - Months (April to March)
+    head9_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head9_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 10 - Months (April to March)
+    head10_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head10_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 11 - Months (April to March)
+    head11_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head11_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 12 - Months (April to March)
+    head12_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head12_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 13 - Months (April to March)
+    head13_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head13_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 14 - Months (April to March)
+    head14_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head14_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 15 - Months (April to March)
+    head15_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head15_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 16 - Months (April to March)
+    head16_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head16_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 17 - Months (April to March)
+    head17_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head17_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 18 - Months (April to March)
+    head18_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head18_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 19 - Months (April to March)
+    head19_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head19_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Head 20 - Months (April to March)
+    head20_apr = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_may = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_jun = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_jul = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_aug = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_sep = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_oct = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_nov = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_dec = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_jan = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    head20_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'fee_amount'
-        unique_together = ['class_id', 'type', 'session', 'head_name']
+        unique_together = ['class_id', 'type', 'session']
 
     def __str__(self):
-        return f'{self.class_name} - {self.head_name} ({self.session})'
+        return f'{self.class_id_id} - {self.type} ({self.session})'
 
 
 class FeeHead(models.Model):
@@ -99,12 +363,13 @@ class FeeStructure(models.Model):
     ]
 
     fee_head = models.ForeignKey(FeeHead, on_delete=models.CASCADE, related_name='structures')
-    class_id = models.IntegerField()
-    class_name = models.CharField(max_length=50)
-    section_id = models.IntegerField(null=True, blank=True)
+    # class_id/sec_id are real FKs now — class_name (a denormalized copy of the
+    # class's display name) is gone; resolve display text via class_id.class_name.
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='fee_structures')
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='fee_structures', null=True, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     frequency = models.CharField(max_length=15, choices=FREQUENCY_CHOICES, default='monthly')
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
     due_date = models.IntegerField(default=10, help_text="Day of month by which fee is due")
     late_fine_per_day = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True)
@@ -113,7 +378,7 @@ class FeeStructure(models.Model):
         db_table = 'fee_structures'
 
     def __str__(self):
-        return f'{self.fee_head.name} - Class {self.class_name}'
+        return f'{self.fee_head.name} - Class {self.class_id.class_name}'
 
 
 class DiscountHead(models.Model):
@@ -131,7 +396,7 @@ class StudentFeeDiscount(models.Model):
     student_id = models.IntegerField()
     discount_head = models.ForeignKey(DiscountHead, on_delete=models.CASCADE)
     fee_head = models.ForeignKey(FeeHead, on_delete=models.CASCADE, null=True, blank=True)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
     remarks = models.CharField(max_length=200, blank=True)
     approved_by = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -153,7 +418,7 @@ class StudentFeeHeadMonthDiscount(models.Model):
     ]
 
     stu_id = models.IntegerField()  # References students.id (Student table PK)
-    head_number = models.IntegerField()  # 1-20 maps to StudentFeeDetail's head{N}_{month}; -1 = Transport (tp_{month})
+    head_name = models.CharField(max_length=20)  # 'head1'..'head20' (StudentFeeDetail's head{N}_{month}), or 'transport' (tp_{month})
     month = models.CharField(max_length=3, choices=MONTH_CHOICES)
     actual_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # due amount this discount was computed against, at save time
     discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -166,10 +431,10 @@ class StudentFeeHeadMonthDiscount(models.Model):
 
     class Meta:
         db_table = 'student_fee_head_month_discounts'
-        unique_together = ['stu_id', 'head_number', 'month', 'session']
+        unique_together = ['stu_id', 'head_name', 'month', 'session']
 
     def __str__(self):
-        return f'Student {self.stu_id} - head{self.head_number} - {self.month} - ₹{self.discount_amount}'
+        return f'Student {self.stu_id} - {self.head_name} - {self.month} - ₹{self.discount_amount}'
 
 
 class FeeReceipt(models.Model):
@@ -191,10 +456,10 @@ class FeeReceipt(models.Model):
     receipt_no = models.CharField(max_length=20, unique=True)
     student_id = models.IntegerField()
     student_name = models.CharField(max_length=200)
-    class_name = models.CharField(max_length=50)
-    section_name = models.CharField(max_length=10)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='fee_receipts')
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='fee_receipts')
     admission_no = models.CharField(max_length=20)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
     payment_date = models.DateField(default=timezone.now)
     payment_mode = models.CharField(max_length=10, choices=PAYMENT_MODE_CHOICES, default='cash')
     cheque_no = models.CharField(max_length=20, blank=True)
@@ -236,8 +501,8 @@ class AdditionalFee(models.Model):
     so the same head name isn't typed twice in two places."""
     name = models.CharField(max_length=100)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
-    session_year = models.CharField(max_length=10)
-    class_id = models.IntegerField(null=True, blank=True)
+    session = models.CharField(max_length=10)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='additional_fees', null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -288,8 +553,8 @@ class AdmitCard(models.Model):
     stu_id = models.IntegerField(db_index=True)
     admission_no = models.CharField(max_length=20, blank=True)
     student_name = models.CharField(max_length=200, blank=True)
-    class_name = models.CharField(max_length=50, blank=True)
-    section = models.CharField(max_length=10, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='admit_cards', null=True, blank=True)
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='admit_cards', null=True, blank=True)
     session = models.CharField(max_length=20, blank=True)
     test_name = models.CharField(max_length=100, blank=True)
     datesheet = models.JSONField(default=list, blank=True)  # [{subject, exam_date, syllabus}]
@@ -322,8 +587,8 @@ class IDCard(models.Model):
     stu_id = models.IntegerField(db_index=True)
     admission_no = models.CharField(max_length=20, blank=True)
     student_name = models.CharField(max_length=200, blank=True)
-    class_name = models.CharField(max_length=50, blank=True)
-    section = models.CharField(max_length=10, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='id_cards', null=True, blank=True)
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='id_cards', null=True, blank=True)
     session = models.CharField(max_length=20, blank=True)
     generated_by = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -356,9 +621,8 @@ class DepositFee(models.Model):
 
 class BookSet(models.Model):
     name = models.CharField(max_length=100)
-    class_id = models.IntegerField()
-    class_name = models.CharField(max_length=50)
-    session_year = models.CharField(max_length=10)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='book_sets')
+    session = models.CharField(max_length=10)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True)
 
@@ -415,8 +679,8 @@ class UniformSale(models.Model):
     student_id = models.IntegerField()
     student_name = models.CharField(max_length=200)
     admission_no = models.CharField(max_length=20, blank=True)
-    class_name = models.CharField(max_length=50, blank=True)
-    section = models.CharField(max_length=20, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='uniform_sales', null=True, blank=True)
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='uniform_sales', null=True, blank=True)
     sale_date = models.DateField(default=timezone.now)
 
     sub_total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -521,8 +785,7 @@ class AdmissionQuery(models.Model):
     
     # Admission Details
     session = models.CharField(max_length=20)
-    class_id = models.IntegerField()
-    class_name = models.CharField(max_length=50)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='admission_queries')
     type = models.CharField(max_length=10, default='new')  # new/old
     
     # Query Details
@@ -542,7 +805,7 @@ class AdmissionQuery(models.Model):
         ordering = ['-query_date']
 
     def __str__(self):
-        return f'{self.student_name} - {self.class_name} ({self.session})'
+        return f'{self.student_name} - {self.class_id.class_name} ({self.session})'
 
 
 class FeePaid(models.Model):
@@ -620,8 +883,8 @@ class FeePaidOnline(models.Model):
     stu_id        = models.IntegerField()
     admission_no  = models.CharField(max_length=50)
     student_name  = models.CharField(max_length=200)
-    class_name    = models.CharField(max_length=100)
-    section       = models.CharField(max_length=10, blank=True)
+    class_id      = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='fee_paid_online')
+    sec_id        = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='fee_paid_online', null=True, blank=True)
     session       = models.CharField(max_length=20)
     month         = models.CharField(max_length=20, blank=True, null=True)
 
@@ -972,6 +1235,17 @@ class StudentFeeDetail(models.Model):
     tp_feb = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     tp_mar = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
+    # Transport assignment — replaces the old standalone transport.StudentTransport
+    # table (removed); this is now the single place a student's transport
+    # assignment lives, alongside the tp_* fee columns above it already populates.
+    is_transport = models.CharField(max_length=5, blank=True, default='NO')  # 'YES'/'NO'
+    route = models.ForeignKey('transport.Route', on_delete=models.PROTECT, null=True, blank=True, related_name='fee_details')
+    bus_stop = models.ForeignKey('transport.Stop', on_delete=models.PROTECT, null=True, blank=True, related_name='fee_details')
+    # Denormalized alongside route/bus_stop (not just derived via
+    # route.vehicle) so bus/stop/route are each their own column here, per
+    # the FK-id convention used everywhere else in this table.
+    vehicle = models.ForeignKey('transport.Vehicle', on_delete=models.PROTECT, null=True, blank=True, related_name='fee_details')
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1105,8 +1379,8 @@ class StaffProxy(models.Model):
     # section_assigned) — same shared `staff` table, just not previously
     # mirrored here. Drives the Teacher App's Defaulter List: which class +
     # section a teacher may see is derived from these, never client-supplied.
-    class_assigned = models.ForeignKey('masters.ClassMaster', on_delete=models.DO_NOTHING, null=True, db_column='class_assigned_id')
-    section_assigned = models.ForeignKey('masters.ClassSectionMaster', on_delete=models.DO_NOTHING, null=True, db_column='section_assigned_id')
+    class_assigned = models.ForeignKey('masters.ClassMaster', on_delete=models.DO_NOTHING, null=True, db_column='class_id_id')
+    section_assigned = models.ForeignKey('masters.ClassSectionMaster', on_delete=models.DO_NOTHING, null=True, db_column='sec_id_id')
     # Same upload_to as admin-backend's Staff.photo — same shared MEDIA_ROOT,
     # so .url resolves the same way Student.photo already does elsewhere in
     # this file (MyIDCardsView etc.). Used by the Student App's Teachers menu.
@@ -1276,8 +1550,8 @@ class DiscountApprovalRequest(models.Model):
     stu_id = models.IntegerField()
     student_name = models.CharField(max_length=200, blank=True)
     admission_no = models.CharField(max_length=20, blank=True)
-    class_name = models.CharField(max_length=50, blank=True)
-    section = models.CharField(max_length=10, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='discount_approval_requests', null=True, blank=True)
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='discount_approval_requests', null=True, blank=True)
     session = models.CharField(max_length=20)
 
     category_id = models.IntegerField(null=True, blank=True)

@@ -120,7 +120,7 @@ export default function ApplyTransportPage() {
 
           {hasTransport && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800 flex items-center gap-2">
-              <Bus size={15} /> Currently on Route <strong>{student.transport.route_name}</strong>, Stop <strong>{student.transport.stop_name}</strong> (₹{student.transport.monthly_fee.toLocaleString('en-IN')}/month)
+              <Bus size={15} /> Currently on Route <strong>{student.transport.route_name}</strong>, Stop <strong>{student.transport.stop_name}</strong>{student.transport.bus_no ? <>, Bus <strong>{student.transport.bus_no}</strong></> : null} (₹{student.transport.monthly_fee.toLocaleString('en-IN')}/month)
             </div>
           )}
 

@@ -46,8 +46,8 @@ export default function AddShortLeave() {
     setStudent({
       id: existing.student_id,
       student_name: existing.student_name,
-      class_name: existing.class_name,
-      section: existing.section_name,
+      class_id: existing.class_id,
+      section_id: existing.sec_id,
     })
     setQuery(existing.student_name)
     setLeaveDate(existing.leave_date)
@@ -103,8 +103,8 @@ export default function AddShortLeave() {
     saveMutation.mutate({
       student_id:   student.id,
       student_name: student.student_name,
-      class_name:   student.class_name,
-      section_name: student.section,
+      class_id:     student.class_id,
+      sec_id:       student.section_id,
       leave_date:   leaveDate,
       from_time:    fromTime,
       to_time:      toTime || null,

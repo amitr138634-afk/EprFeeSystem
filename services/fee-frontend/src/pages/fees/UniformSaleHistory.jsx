@@ -30,7 +30,7 @@ export default function UniformSaleHistory() {
   const qc = useQueryClient()
   const isAdmin = ['school_admin', 'super_admin'].includes(useAuthStore(s => s.user?.role))
 
-  const [filters, setFilters] = useState({ from_date: '', to_date: '', search: '', class_name: '', payment_status: '' })
+  const [filters, setFilters] = useState({ from_date: '', to_date: '', search: '', class_id: '', payment_status: '' })
   const update = (k, v) => setFilters(f => ({ ...f, [k]: v }))
 
   const { data: classes = [] } = useQuery({
@@ -84,9 +84,9 @@ export default function UniformSaleHistory() {
           </div>
           <div>
             <label className="form-label">Class</label>
-            <select className="form-select" value={filters.class_name} onChange={e => update('class_name', e.target.value)}>
+            <select className="form-select" value={filters.class_id} onChange={e => update('class_id', e.target.value)}>
               <option value="">All Classes</option>
-              {classes.map(c => <option key={c.id} value={c.class_name}>{c.class_name}</option>)}
+              {classes.map(c => <option key={c.id} value={c.id}>{c.class_name}</option>)}
             </select>
           </div>
           <div>

@@ -6,6 +6,7 @@ urlpatterns = [
     # ClassMaster/ClassSectionMaster endpoints (from fee-backend tables)
     path('class-masters/', views.ClassMasterListView.as_view(), name='class-master-list'),
     path('section-masters/', views.ClassSectionMasterListView.as_view(), name='section-master-list'),
+    path('blood-groups/', views.BloodGroupMasterListView.as_view(), name='blood-group-master-list'),
     
     # Session Master endpoints
     path('sessions/', views_session.SessionMasterListCreateView.as_view(), name='session-list-create'),

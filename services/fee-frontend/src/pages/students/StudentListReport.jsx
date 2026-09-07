@@ -25,8 +25,8 @@ export default function StudentListReport() {
   // No session param — the backend defaults to the active session on its own
   // (StudentListReportView falls back to current_session_year()).
   const params = {
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 

@@ -81,6 +81,7 @@ urlpatterns = [
     path('students/dynamic-report/', views.DynamicStudentReportView.as_view(), name='student-dynamic-report'),
     path('students/dynamic-report/<int:pk>/', views.DynamicStudentReportView.as_view(), name='student-dynamic-report-update'),
     path('students/<int:student_id>/profile/', views.StudentProfileView.as_view(), name='student-profile'),
+    path('students/<int:student_id>/reapply-structure/', views.ReapplyFeeStructureView.as_view(), name='reapply-fee-structure'),
     path('students/<int:student_id>/generate-credentials/', views.GenerateStudentCredentialsView.as_view(), name='student-generate-credentials'),
     path('students/by-class/', views.StudentsByClassView.as_view(), name='students-by-class'),
     path('students/promote-class/', views.PromoteStudentsView.as_view(), name='promote-students'),

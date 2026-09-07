@@ -26,7 +26,7 @@ export default function FeeDefaulters() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
+    ...(className && { class_id: className }),
     ...(headName && { head_name: headName }),
     ...(search && { search }),
   }

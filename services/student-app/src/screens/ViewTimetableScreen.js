@@ -24,7 +24,7 @@ export default function ViewTimetableScreen() {
       const d = data.days || []
       setDays(d)
       setClassSection({ class_name: data.class_name, section_name: data.section_name })
-      setSession(data.session_year || '')
+      setSession(data.session || '')
       const todayCode = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()]
       const withPeriods = d.filter(x => (x.periods || []).length > 0)
       const today = d.find(x => x.code === todayCode && (x.periods || []).length > 0)

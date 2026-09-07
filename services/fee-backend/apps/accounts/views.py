@@ -51,14 +51,13 @@ class StudentLoginView(APIView):
         alias = register_school_database(school.id)
         # This view runs before any JWT exists, so TenantMiddleware never sets
         # the thread-local tenant for it — without this, resolve_student_class_
-        # section's ClassMaster/SectionMaster lookups (no FK to select_related
-        # through — they resolve by matching stored id/text) would fall through
+        # section's student.class_id/.sec_id FK traversal would fall through
         # TenantDatabaseRouter to the 'default' central DB instead, which
         # doesn't have this tenant's tables. See TeacherLoginView for the same
         # class of bug, hit and fixed earlier.
         set_current_tenant(alias)
         try:
-            student = Student.objects.using(alias).filter(username=username, status='active').first()
+            student = Student.objects.using(alias).filter(username=username, is_shown='YES').first()
             if student is None or not student.password or student.password != password:
                 return Response({'detail': 'Invalid username or password.'},
                                 status=status.HTTP_401_UNAUTHORIZED)

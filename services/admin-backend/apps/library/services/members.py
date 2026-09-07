@@ -11,15 +11,18 @@ MEMBER_TYPE_RESOLVERS — zero schema change to members or to students/staff.
 
 def _resolve_student(member_id):
     from apps.students.models import Student
+    from apps.students.utils import resolve_student_class_section
     s = Student.objects.filter(id=member_id).first()
     if not s:
         return None
-    sec = f' - {s.section}' if getattr(s, 'section', '') else ''
+    class_name, section_name = resolve_student_class_section(s)
+    sec = f' - {section_name}' if section_name else ''
+    status = 'tc_issued' if s.tc_issue == 'YES' else ('active' if s.is_shown == 'YES' else 'inactive')
     return {
         'name': s.student_name,
         'code': s.admission_no or '',
-        'detail': f'{s.class_name or ""}{sec}'.strip(),
-        'status': s.status,
+        'detail': f'{class_name or ""}{sec}'.strip(),
+        'status': status,
     }
 
 

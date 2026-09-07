@@ -1,12 +1,23 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { feeApi, masterApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
 import toast from 'react-hot-toast'
 import { Save, ChevronRight, Calculator } from 'lucide-react'
 
-const MONTHS = ['april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'january', 'february', 'march']
+const MONTHS = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar']
 const MONTH_LABELS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar']
+
+// FeeAmount is one wide row per class+type+session — head1_apr..head20_mar —
+// same convention as StudentFeeDetail. Head identity/order comes from that
+// session's Fee Heads (FeeHead.head1..head20), not stored on FeeAmount itself.
+function emptyHeadAmounts() {
+  const amounts = {}
+  for (let i = 1; i <= 20; i++) {
+    for (const m of MONTHS) amounts[`head${i}_${m}`] = 0
+  }
+  return amounts
+}
 
 export default function DefineFeeAmount() {
   const queryClient = useQueryClient()
@@ -19,7 +30,9 @@ export default function DefineFeeAmount() {
     type: ''
   })
   const [showTable, setShowTable] = useState(false)
-  const [feeAmounts, setFeeAmounts] = useState([])
+  const [recordId, setRecordId] = useState(null)
+  const [headNames, setHeadNames] = useState([])
+  const [amounts, setAmounts] = useState(emptyHeadAmounts())
 
   // Fetch classes
   const { data: classes = [] } = useQuery({
@@ -34,110 +47,116 @@ export default function DefineFeeAmount() {
     enabled: !!activeSession
   })
 
-  // Fetch existing fee amounts
+  // Fetch existing fee amount row for this class+type (at most one — unique
+  // per class+type+session)
   const { data: existingAmounts = [], refetch } = useQuery({
     queryKey: ['fee-amounts', activeSession, filters],
     queryFn: () => feeApi.amounts(filters).then(r => r.data.results || r.data),
     enabled: showTable && !!filters.class_id && !!filters.type
   })
 
-  const bulkUpdateMutation = useMutation({
-    mutationFn: (data) => feeApi.bulkUpdateAmounts(data),
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => feeApi.updateAmount(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries(['fee-amounts'])
       toast.success('Fee amounts saved successfully!')
       refetch()
     },
-    onError: () => {
-      toast.error('Failed to save fee amounts')
-    }
+    onError: () => toast.error('Failed to save fee amounts')
+  })
+
+  const createMutation = useMutation({
+    mutationFn: (data) => feeApi.createAmount(data),
+    onSuccess: (res) => {
+      const created = Array.isArray(res.data) ? res.data[0] : res.data
+      setRecordId(created?.id ?? null)
+      queryClient.invalidateQueries(['fee-amounts'])
+      toast.success('Fee amounts created successfully!')
+      refetch()
+    },
+    onError: () => toast.error('Failed to save fee amounts')
   })
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    
+
     if (!filters.class_id || !filters.type) {
       toast.error('Please select class and type')
       return
     }
 
-    // Get selected class name
-    const selectedClass = classes.find(c => c.id === parseInt(filters.class_id))
-    
-    // Get all head names from fee heads
-    const allHeadNames = []
+    const names = []
     if (feeHeadsData && feeHeadsData.length > 0) {
       const headData = feeHeadsData[0]
       for (let i = 1; i <= 20; i++) {
         const headName = headData[`head${i}`]
-        if (headName && headName.trim()) {
-          allHeadNames.push(headName.trim())
+        if (headName && headName.trim()) names.push(headName.trim())
+      }
+    }
+
+    const existing = existingAmounts[0]
+    setRecordId(existing?.id ?? null)
+    const initialAmounts = emptyHeadAmounts()
+    if (existing) {
+      for (let i = 1; i <= 20; i++) {
+        for (const m of MONTHS) {
+          const key = `head${i}_${m}`
+          if (existing[key] !== undefined) initialAmounts[key] = existing[key]
         }
       }
     }
 
-    // Map existing amounts
-    const amountsMap = {}
-    existingAmounts.forEach(item => {
-      amountsMap[item.head_name] = item
-    })
-
-    // Initialize fee amounts array
-    const initialAmounts = allHeadNames.map(headName => {
-      const existing = amountsMap[headName]
-      if (existing) {
-        return existing
-      }
-      return {
-        class_id: parseInt(filters.class_id),
-        class_name: selectedClass?.class_name || '',
-        type: filters.type,
-        head_name: headName,
-        frequency: 'monthly',
-        april: 0, may: 0, june: 0, july: 0, august: 0, september: 0,
-        october: 0, november: 0, december: 0, january: 0, february: 0, march: 0
-      }
-    })
-
-    setFeeAmounts(initialAmounts)
+    setHeadNames(names)
+    setAmounts(initialAmounts)
     setShowTable(true)
   }
 
-  const handleAmountChange = (index, field, value) => {
-    const updated = [...feeAmounts]
-    updated[index][field] = value
-    setFeeAmounts(updated)
+  // existingAmounts arrives async (after showTable flips true) — reconcile
+  // once the query resolves so re-submitting the same class/type reloads
+  // saved values instead of a blank grid.
+  useEffect(() => {
+    if (!showTable) return
+    const existing = existingAmounts[0]
+    setRecordId(existing?.id ?? null)
+    if (existing) {
+      setAmounts(prev => {
+        const next = { ...prev }
+        for (let i = 1; i <= 20; i++) {
+          for (const m of MONTHS) {
+            const key = `head${i}_${m}`
+            if (existing[key] !== undefined) next[key] = existing[key]
+          }
+        }
+        return next
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingAmounts, showTable])
+
+  const handleAmountChange = (headIndex, month, value) => {
+    setAmounts(prev => ({ ...prev, [`head${headIndex}_${month}`]: parseFloat(value) || 0 }))
   }
 
   const handleSave = async () => {
-    if (feeAmounts.length === 0) {
+    if (headNames.length === 0) {
       toast.error('No fee amounts to save')
       return
     }
 
-    // Separate create and update
-    const toCreate = feeAmounts.filter(item => !item.id)
-    const toUpdate = feeAmounts.filter(item => item.id)
+    const payload = {
+      class_id: parseInt(filters.class_id),
+      type: filters.type,
+      ...amounts,
+    }
 
-    try {
-      // Create new records
-      if (toCreate.length > 0) {
-        await feeApi.createAmount(toCreate)
-      }
-
-      // Update existing records
-      if (toUpdate.length > 0) {
-        await bulkUpdateMutation.mutateAsync({ amounts: toUpdate })
-      }
-
-      if (toCreate.length > 0 && toUpdate.length === 0) {
-        toast.success('Fee amounts created successfully!')
-        refetch()
-      }
-    } catch (error) {
-      toast.error('Failed to save fee amounts')
+    if (recordId) {
+      await updateMutation.mutateAsync({ id: recordId, data: payload })
+    } else {
+      await createMutation.mutateAsync(payload)
     }
   }
+
+  const saving = updateMutation.isPending || createMutation.isPending
 
   return (
     <div className="space-y-6">
@@ -186,12 +205,12 @@ export default function DefineFeeAmount() {
         </form>
       </div>
 
-      {showTable && feeAmounts.length > 0 && (
+      {showTable && headNames.length > 0 && (
         <div className="table-container">
           <div className="px-5 py-4 border-b border-gray-100 flex justify-between items-center">
             <h2 className="section-title mb-0">Fee Structure</h2>
-            <button onClick={handleSave} disabled={bulkUpdateMutation.isPending} className="btn-primary btn-sm">
-              <Save size={14} /> {bulkUpdateMutation.isPending ? 'Saving...' : 'Save All'}
+            <button onClick={handleSave} disabled={saving} className="btn-primary btn-sm">
+              <Save size={14} /> {saving ? 'Saving...' : 'Save All'}
             </button>
           </div>
 
@@ -200,49 +219,39 @@ export default function DefineFeeAmount() {
               <thead>
                 <tr>
                   <th className="w-40">Fee Head</th>
-                  <th className="text-center w-28">Frequency</th>
                   {MONTH_LABELS.map((month, idx) => (
                     <th key={idx} className="text-center w-28 px-1.5">{month}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {feeAmounts.map((item, index) => (
-                  <tr key={index}>
-                    <td className="font-medium text-gray-900 px-2 py-2">{item.head_name}</td>
-                    <td className="px-1.5 py-2">
-                      <select
-                        value={item.frequency}
-                        onChange={(e) => handleAmountChange(index, 'frequency', e.target.value)}
-                        className="form-select text-xs py-1.5 px-2"
-                      >
-                        <option value="one_time">One Time</option>
-                        <option value="monthly">Monthly</option>
-                        <option value="quarterly">Quarterly</option>
-                        <option value="yearly">Yearly</option>
-                      </select>
-                    </td>
-                    {MONTHS.map((month) => (
-                      <td key={month} className="px-1.5 py-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item[month]}
-                          onChange={(e) => handleAmountChange(index, month, parseFloat(e.target.value) || 0)}
-                          className="form-input no-spinner text-xs py-1.5 px-1.5 text-right w-full min-w-0"
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {headNames.map((name, headIdx) => {
+                  const headIndex = headIdx + 1
+                  return (
+                    <tr key={headIndex}>
+                      <td className="font-medium text-gray-900 px-2 py-2">{name}</td>
+                      {MONTHS.map((month) => (
+                        <td key={month} className="px-1.5 py-2">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={amounts[`head${headIndex}_${month}`]}
+                            onChange={(e) => handleAmountChange(headIndex, month, e.target.value)}
+                            className="form-input no-spinner text-xs py-1.5 px-1.5 text-right w-full min-w-0"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {showTable && feeAmounts.length === 0 && (
+      {showTable && headNames.length === 0 && (
         <div className="card empty-state">
           No fee heads configured for this session. Please define fee heads first.
         </div>

@@ -41,6 +41,7 @@ TREE = [
         ]},
         {'code': 'attendance.staff', 'label': 'Staff Attendance', 'children': [
             {'code': 'attendance.staff.shifts', 'label': 'Manage Shift', 'url_path': '/attendance/staff/shifts'},
+            {'code': 'attendance.staff.shift_assignment', 'label': 'Shift Assignment', 'url_path': '/attendance/staff/shift-assignment'},
             {'code': 'attendance.staff.mark', 'label': 'Staff Attendance', 'url_path': '/attendance/staff/mark'},
             {'code': 'attendance.staff.monthly', 'label': 'Monthly Staff Attendance Report', 'url_path': '/attendance/staff/monthly'},
             {'code': 'attendance.staff.holidays', 'label': 'Staff Holiday List', 'url_path': '/attendance/staff/holidays'},

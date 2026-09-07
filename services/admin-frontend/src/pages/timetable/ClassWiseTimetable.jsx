@@ -43,9 +43,9 @@ export default function ClassWiseTimetable() {
   const { data: timetableEntries = [], isLoading } = useQuery({
     queryKey: ['timetable', selectedClass, selectedSection, sessionYear],
     queryFn: () => {
-      const params = { 
-        class_id: selectedClass, 
-        session_year: sessionYear 
+      const params = {
+        class_id: selectedClass,
+        session: sessionYear
       }
       if (selectedSection) {
         params.section_id = selectedSection

@@ -70,12 +70,6 @@ class Student(models.Model):
         ('O', 'Other'),
     ]
     
-    STATUS_CHOICES = [
-        ('active', 'Active'),
-        ('inactive', 'Inactive'),
-        ('tc_issued', 'TC Issued'),
-    ]
-    
     TYPE_CHOICES = [
         ('new', 'New'),
         ('old', 'Old'),
@@ -93,19 +87,26 @@ class Student(models.Model):
     mother_mobile = models.CharField(max_length=15, blank=True)
     father_email = models.EmailField(blank=True)
     mother_email = models.EmailField(blank=True)
-    class_name = models.CharField(max_length=50)
-    section = models.CharField(max_length=10, default='A')  # Default section A
+    # Real FKs (not free-text like house/blood_group below) — class_name/section
+    # used to be a CharField that duck-typed as "either a ClassMaster/SectionMaster
+    # id-as-string, or legacy display text" depending on which code path wrote it;
+    # see git history / resolve_student_class_section for the old shim this replaced.
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='students')
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='students')
     type = models.CharField(max_length=10, choices=TYPE_CHOICES, default='new')  # New/Old student
     session = models.CharField(max_length=20)
     admission_date = models.DateField()
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
-    house = models.CharField(max_length=50, blank=True)  # HouseMaster.house_name, free text (no FK — same convention as class_name/section)
-    blood_group = models.CharField(max_length=10, blank=True)  # BloodGroupMaster.name
+    # `status` (active/inactive/tc_issued) was removed — is_shown/tc_issue below
+    # now fully cover it: is_shown='NO' means "hide from active rosters" (covers
+    # both the old 'inactive' and 'tc_issued' states), tc_issue='YES' means a
+    # Transfer Certificate has actually been generated for this student.
+    house = models.ForeignKey('masters.HouseMaster', on_delete=models.PROTECT, related_name='students', null=True, blank=True)
+    blood_group = models.ForeignKey('masters.BloodGroupMaster', on_delete=models.PROTECT, related_name='students', null=True, blank=True)
     group = models.CharField(max_length=50, blank=True)  # Academic group/stream (e.g. Science) — free text, optional
     branch = models.CharField(max_length=50, blank=True)  # School branch/campus — free text, optional
     shift = models.CharField(max_length=50, blank=True)  # Morning/Evening etc. — free text, optional
-    tc_issue = models.CharField(max_length=5, blank=True, default='no')  # 'yes' once a Transfer Certificate has been generated
-    is_shown = models.CharField(max_length=5, blank=True, default='yes')  # flipped to 'NO' once TC issued — hide from active rosters
+    tc_issue = models.CharField(max_length=5, blank=True, default='NO')  # 'YES' once a Transfer Certificate has been generated
+    is_shown = models.CharField(max_length=5, blank=True, default='YES')  # flipped to 'NO' once TC issued (or student deactivated) — hide from active rosters
     # Portal login credentials — generated on demand from the student profile
     # ("Generate Username/Password" button), not set at admission. Stored
     # plain (not hashed): staff need to read the password back to hand it to

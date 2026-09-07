@@ -31,7 +31,7 @@ from apps.students.utils import resolve_student_class_section
 from utils.permissions import IsSchoolStaff, IsSchoolAdmin
 from utils.student_auth import IsStudent
 from utils.session import SessionScopedMixin, current_session_year
-from apps.students.models import Student, ClassSectionMaster
+from apps.students.models import Student, ClassSectionMaster, SectionMaster
 from apps.timetable.models import Subject, Timetable
 
 
@@ -109,7 +109,7 @@ def _teacher_scope_or_error(request):
     """Marks Feeding & Homework are shared between the Admin Panel (any
     staff/admin, any class-section) and the Teacher App (a teacher may only
     act on the class-section where they are the assigned Class Teacher —
-    Staff.class_assigned/section_assigned).
+    Staff.class_id/sec_id).
 
     Returns (scope, error_response):
       - admin/staff (central User) request  -> (None, None): unrestricted,
@@ -119,7 +119,11 @@ def _teacher_scope_or_error(request):
         caller MUST use these values in place of anything the client sent, so
         a teacher can never act on a class-section (or, for Marks Feeding
         subjects specifically, a subject) other than their own — even if the
-        client sends different ids. `subject_ids` is a set of Subject ids
+        client sends different ids. `section_id` here is a **SectionMaster**
+        id (matches the `sec_id` convention on Marks/Homework/etc. — NOT a
+        ClassSectionMaster id, unlike the request-supplied `section_id` an
+        admin caller sends, which callers must still translate via
+        ClassSectionMaster before use). `subject_ids` is a set of Subject ids
         from Staff.subjects (the teacher's assigned-subjects multi-select) —
         empty set = no subjects assigned, not an error by itself.
       - teacher request, not assigned as a Class Teacher of anything ->
@@ -130,18 +134,36 @@ def _teacher_scope_or_error(request):
     from apps.staff.models import Staff
     staff = (
         Staff.objects.filter(id=request.user.staff_id, status='active')
-        .select_related('class_assigned', 'section_assigned').prefetch_related('subjects').first()
+        .select_related('class_id', 'sec_id').prefetch_related('subjects').first()
     )
-    if not staff or not (staff.class_assigned_id and staff.section_assigned_id):
+    if not staff or not (staff.class_id_id and staff.sec_id_id):
         return None, Response(
             {'detail': 'You are not assigned as a Class Teacher for any class-section.'},
             status=status.HTTP_403_FORBIDDEN,
         )
     return {
-        'class_id': staff.class_assigned_id, 'section_id': staff.section_assigned_id,
-        'class_name': staff.class_assigned.class_name, 'section_name': staff.section_assigned.section_name,
+        'class_id': staff.class_id_id, 'section_id': staff.sec_id_id,
+        'class_name': staff.class_id.class_name, 'section_name': staff.sec_id.section,
         'subject_ids': set(staff.subjects.values_list('id', flat=True)),
     }, None
+
+
+def _resolve_section_master_id(section_id, from_scope):
+    """Every `class_id`/`section_id` pair in this file is extracted via
+    `scope['section_id'] if scope else p.get('section_id')` — but the two
+    sides mean different things: `scope` (teacher, via
+    _teacher_scope_or_error) already carries a real **SectionMaster** id
+    (Staff.sec_id), while a request/query-param value (admin, from the
+    frontend's class-scoped "Select Section" dropdown) is still a
+    **ClassSectionMaster** id — that dropdown enumerates ClassSectionMaster
+    rows to know which sections exist under a class, but every table now
+    stores the section's real SectionMaster id directly (see
+    session-field-naming-convention memory). Call this right after that
+    ternary to normalize both cases to a SectionMaster id."""
+    if from_scope or not section_id:
+        return section_id
+    cs = ClassSectionMaster.objects.filter(id=section_id).first()
+    return cs.section_master_id if cs else None
 
 
 class MarksFeedingTestsView(APIView):
@@ -156,6 +178,7 @@ class MarksFeedingTestsView(APIView):
             return err
         class_id = scope['class_id'] if scope else request.query_params.get('class_id')
         section_id = scope['section_id'] if scope else request.query_params.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         if not (class_id and section_id):
             return Response({'detail': 'class_id and section_id are required.'}, status=400)
         sy = current_session_year()
@@ -163,8 +186,8 @@ class MarksFeedingTestsView(APIView):
         tests = (
             Test.objects.filter(
                 session=sy,
-                subjecttestmark__assignment__class_ref_id=class_id,
-                subjecttestmark__assignment__section_id=section_id,
+                subjecttestmark__assignment__class_id=class_id,
+                subjecttestmark__assignment__sec_id=section_id,
                 subjecttestmark__max_marks__isnull=False,
             )
             .order_by('display_order', 'id')
@@ -194,6 +217,7 @@ class MarksFeedingSubjectsView(APIView):
             return err
         class_id = scope['class_id'] if scope else request.query_params.get('class_id')
         section_id = scope['section_id'] if scope else request.query_params.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         test_id = request.query_params.get('test_id')
         type_ = request.query_params.get('type')
         if not (class_id and section_id and test_id and type_ in ('scholastic', 'co_scholastic')):
@@ -209,7 +233,7 @@ class MarksFeedingSubjectsView(APIView):
         if type_ == 'scholastic':
             assignments = (
                 SubjectAssignment.objects
-                .filter(class_ref_id=class_id, section_id=section_id, session=sy, is_co_scholastic=False)
+                .filter(class_id=class_id, sec_id=section_id, session=sy, is_co_scholastic=False)
                 .select_related('subject')
                 .prefetch_related('test_marks')
             )
@@ -226,7 +250,7 @@ class MarksFeedingSubjectsView(APIView):
         else:
             moved = (
                 SubjectAssignment.objects
-                .filter(class_ref_id=class_id, section_id=section_id, session=sy, is_co_scholastic=True)
+                .filter(class_id=class_id, sec_id=section_id, session=sy, is_co_scholastic=True)
                 .select_related('subject')
             )
             if subject_ids is not None:
@@ -236,7 +260,7 @@ class MarksFeedingSubjectsView(APIView):
 
             master = (
                 CoScholasticSubject.objects
-                .filter(session=sy, is_active=True, assignments__class_ref_id=class_id, assignments__section_id=section_id)
+                .filter(session=sy, is_active=True, assignments__class_id=class_id, assignments__sec_id=section_id)
                 .distinct()
             )
             for m in master:
@@ -263,11 +287,13 @@ class MarksFeedingGridView(APIView):
     permission_classes = [IsSchoolStaff]
 
     def _columns(self, class_id, section_id, test_id, subject_ids, co_ids, sy):
+        # `section_id` here must already be a resolved SectionMaster id —
+        # callers resolve once via _resolve_section_master_id before calling.
         columns = []
         if subject_ids:
             assignments = (
                 SubjectAssignment.objects
-                .filter(class_ref_id=class_id, section_id=section_id, session=sy, subject_id__in=subject_ids)
+                .filter(class_id=class_id, sec_id=section_id, session=sy, subject_id__in=subject_ids)
                 .select_related('subject')
                 .prefetch_related('test_marks')
             )
@@ -293,6 +319,7 @@ class MarksFeedingGridView(APIView):
         p = request.query_params
         class_id = scope['class_id'] if scope else p.get('class_id')
         section_id = scope['section_id'] if scope else p.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         test_id = p.get('test_id')
         if not (class_id and section_id and test_id):
             return Response({'detail': 'class_id, section_id and test_id are required.'}, status=400)
@@ -311,26 +338,14 @@ class MarksFeedingGridView(APIView):
 
         columns = [] if is_general else self._columns(class_id, section_id, test_id, subject_ids, co_ids, sy)
 
-        from apps.students.models import ClassMaster, ClassSectionMaster
+        from apps.students.models import ClassMaster
         class_master = ClassMaster.objects.filter(id=class_id).first()
-        class_section = ClassSectionMaster.objects.filter(id=section_id).first()
-        section_master_id = class_section.section_master_id if class_section else None
-        section_name = class_section.section_name if class_section else None
+        section_master = SectionMaster.objects.filter(id=section_id).first()
+        section_master_id = section_id
+        section_name = section_master.section if section_master else None
 
-        # Student.class_name stores the ClassMaster id, and Student.section
-        # stores the generic SectionMaster id directly (not the
-        # ClassSectionMaster id) — see ClassSectionMaster, which only maps
-        # "which sections exist for which class", it doesn't itself identify
-        # a student's section. Older rows may still hold literal text names,
-        # so fall back to that for those.
         students = list(
-            Student.objects.filter(session=sy, status='active')
-            .filter(
-                models.Q(class_name=str(class_id)) | models.Q(class_name=class_master.class_name if class_master else '__none__')
-            )
-            .filter(
-                models.Q(section=str(section_master_id)) | models.Q(section=section_name or '__none__')
-            )
+            Student.objects.filter(session=sy, is_shown='YES', class_id=class_id, sec_id=section_master_id)
             .order_by('roll_no', 'student_name')
         )
 
@@ -354,8 +369,8 @@ class MarksFeedingGridView(APIView):
 
         rows = [{
             'student_id': s.id, 'admission_no': s.admission_no, 'student_name': s.student_name,
-            'class_name': class_master.class_name if class_master else s.class_name,
-            'section_name': section_name or s.section,
+            'class_name': class_master.class_name if class_master else '',
+            'section_name': section_name or '',
             'roll_no': s.roll_no,
             'marks': marks_by_student.get(s.id, {}),
             'remark_id': remark_by_student.get(s.id),
@@ -372,6 +387,7 @@ class MarksFeedingGridView(APIView):
         data = request.data
         class_id = scope['class_id'] if scope else data.get('class_id')
         section_id = scope['section_id'] if scope else data.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         test_id = data.get('test_id')
         entries = data.get('entries', [])
         if not (class_id and section_id and test_id):
@@ -452,14 +468,14 @@ class MarksFeedingGridView(APIView):
             if obj:
                 obj.marks_obtained = marks_obtained
                 obj.grade = grade or ''
-                obj.class_ref_id = class_id
-                obj.section_id = section_id
+                obj.class_id_id = class_id
+                obj.sec_id_id = section_id
                 obj.entered_by = request.user.id
                 obj.save()
             elif marks_obtained is not None or grade:
                 Marks.objects.create(
                     student_id=student_id, subject_id=subject_id, co_scholastic_subject_id=co_id,
-                    test_id=test_id, session=sy, class_ref_id=class_id, section_id=section_id,
+                    test_id=test_id, session=sy, class_id_id=class_id, sec_id_id=section_id,
                     marks_obtained=marks_obtained, grade=grade or '', entered_by=request.user.id,
                 )
 
@@ -473,7 +489,7 @@ class MarksFeedingGridView(APIView):
             StudentRemark.objects.update_or_create(
                 student_id=student_id, test_id=test_id, session=sy,
                 defaults={
-                    'remark_id': remark_id, 'class_ref_id': class_id, 'section_id': section_id,
+                    'remark_id': remark_id, 'class_id_id': class_id, 'sec_id_id': section_id,
                     'entered_by': request.user.id,
                 },
             )
@@ -482,9 +498,17 @@ class MarksFeedingGridView(APIView):
 
 
 def _section_ids_csv(raw_ids):
-    """Normalize a list of section ids (from request.data) into the
-    comma-separated string stored on Remark.section_ids."""
-    return ','.join(str(int(s)) for s in (raw_ids or []))
+    """Normalize a list of section ids (from request.data — the frontend's
+    checkboxes are built from ClassSectionMaster rows, so these are still
+    ClassSectionMaster ids) into the comma-separated **SectionMaster** id
+    string stored on Remark.sec_ids. Unresolvable ids are dropped rather
+    than stored as garbage."""
+    resolved = []
+    for s in (raw_ids or []):
+        cs = ClassSectionMaster.objects.filter(id=int(s)).first()
+        if cs and cs.section_master_id:
+            resolved.append(cs.section_master_id)
+    return ','.join(str(i) for i in resolved)
 
 
 class RemarkListCreateView(generics.ListCreateAPIView):
@@ -497,13 +521,13 @@ class RemarkListCreateView(generics.ListCreateAPIView):
         qs = Remark.objects.filter(session=sy) if sy else Remark.objects.all()
         class_id = self.request.query_params.get('class_id')
         if class_id:
-            qs = qs.filter(class_ref_id=class_id)
-        return qs.select_related('class_ref').order_by('display_order', 'id')
+            qs = qs.filter(class_id=class_id)
+        return qs.select_related('class_id').order_by('display_order', 'id')
 
     def perform_create(self, serializer):
         serializer.save(
             session=current_session_year() or '',
-            section_ids=_section_ids_csv(self.request.data.get('section_ids')),
+            sec_ids=_section_ids_csv(self.request.data.get('section_ids')),
         )
 
 
@@ -515,7 +539,7 @@ class RemarkDetailView(generics.RetrieveUpdateDestroyAPIView):
     def perform_update(self, serializer):
         raw_ids = self.request.data.get('section_ids')
         if raw_ids is not None:
-            serializer.save(section_ids=_section_ids_csv(raw_ids))
+            serializer.save(sec_ids=_section_ids_csv(raw_ids))
         else:
             serializer.save()
 
@@ -531,12 +555,13 @@ class MarksFeedingRemarksView(APIView):
             return err
         class_id = scope['class_id'] if scope else request.query_params.get('class_id')
         section_id = scope['section_id'] if scope else request.query_params.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         if not (class_id and section_id):
             return Response({'detail': 'class_id and section_id are required.'}, status=400)
         sy = current_session_year()
         remarks = (
             Remark.objects
-            .filter(class_ref_id=class_id, is_active=True, session=sy)
+            .filter(class_id=class_id, is_active=True, session=sy)
             .order_by('display_order', 'id')
         )
         matched = [r for r in remarks if int(section_id) in r.section_id_list()]
@@ -567,7 +592,7 @@ class SignatureMasterListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         sy = current_session_year()
         qs = SignatureMaster.objects.filter(session=sy) if sy else SignatureMaster.objects.all()
-        return qs.select_related('class_ref', 'section').order_by('designation', 'id')
+        return qs.select_related('class_id', 'sec_id').order_by('designation', 'id')
 
     def perform_create(self, serializer):
         _save_signature_or_400(serializer, session=current_session_year() or '')
@@ -591,6 +616,7 @@ class ClassTeacherLookupView(APIView):
     def get(self, request):
         class_id = request.query_params.get('class_id')
         section_id = request.query_params.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=False)
         if not (class_id and section_id):
             return Response({'detail': 'class_id and section_id are required.'}, status=400)
         staff = class_teacher_for(class_id, section_id)
@@ -646,12 +672,12 @@ class CalculationMasterView(APIView):
 
     def get(self, request):
         qs = ExamType.objects.all()
-        sy = request.query_params.get('session_year') or current_session_year()
+        sy = request.query_params.get('session') or current_session_year()
         if sy:
-            qs = qs.filter(session_year=sy)
+            qs = qs.filter(session=sy)
         data = [
             {'id': e.id, 'name': e.name, 'code': e.code,
-             'weightage': float(e.weightage), 'session_year': e.session_year}
+             'weightage': float(e.weightage), 'session': e.session}
             for e in qs
         ]
         return Response({
@@ -722,8 +748,8 @@ class ReportCardView(APIView):
         tests = list(
             Test.objects.filter(
                 session=sy,
-                subjecttestmark__assignment__class_ref_id=class_id,
-                subjecttestmark__assignment__section_id=section_id,
+                subjecttestmark__assignment__class_id=class_id,
+                subjecttestmark__assignment__sec_id=section_master_id,
                 subjecttestmark__max_marks__isnull=False,
             ).order_by('display_order', 'id').distinct()
         )
@@ -731,7 +757,7 @@ class ReportCardView(APIView):
 
         assignments = list(
             SubjectAssignment.objects.filter(
-                class_ref_id=class_id, section_id=section_id, session=sy, is_co_scholastic=False,
+                class_id=class_id, sec_id=section_master_id, session=sy, is_co_scholastic=False,
             ).select_related('subject').prefetch_related('test_marks')
         )
         max_marks_by_subject_test = {}
@@ -742,14 +768,12 @@ class ReportCardView(APIView):
 
         co_subjects = list(
             CoScholasticSubject.objects.filter(
-                session=sy, is_active=True, assignments__class_ref_id=class_id, assignments__section_id=section_id,
+                session=sy, is_active=True, assignments__class_id=class_id, assignments__sec_id=section_master_id,
             ).distinct().order_by('display_order', 'id')
         )
 
         students = list(
-            Student.objects.filter(session=sy, status='active')
-            .filter(Q(class_name=str(class_id)) | Q(class_name=class_master.class_name))
-            .filter(Q(section=str(section_master_id)) | Q(section=section_name))
+            Student.objects.filter(session=sy, is_shown='YES', class_id=class_id, sec_id=section_master_id)
             .order_by('roll_no', 'student_name')
         )
         student_ids = [s.id for s in students]
@@ -784,9 +808,9 @@ class ReportCardView(APIView):
 
         principal_sig = SignatureMaster.objects.filter(designation='principal', session=sy, is_active=True).first()
         class_teacher_sig = SignatureMaster.objects.filter(
-            designation='class_teacher', class_ref_id=class_id, section_id=section_id, session=sy, is_active=True,
+            designation='class_teacher', class_id_id=class_id, sec_id_id=section_master_id, session=sy, is_active=True,
         ).first()
-        teacher_staff = class_teacher_for(class_id, section_id)
+        teacher_staff = class_teacher_for(class_id, section_master_id)
         school = SchoolMaster.objects.filter(id=1).first()
         request_scheme = request.build_absolute_uri('/')[:-1]
 
@@ -938,17 +962,17 @@ class TestScheduleView(APIView):
         for t in tests:
             rows = (
                 TestSchedule.objects.filter(test=t, session=sy)
-                .select_related('class_ref')
-                .values('class_ref_id', 'class_ref__class_name')
+                .select_related('class_id')
+                .values('class_id_id', 'class_id__class_name')
                 .distinct()
-                .order_by('class_ref__display_order', 'class_ref_id')
+                .order_by('class_id__display_order', 'class_id_id')
             )
             result.append({
                 'id': t.id,
                 'name': t.name,
                 'code': t.code,
                 'classes': [
-                    {'class_id': r['class_ref_id'], 'class_name': r['class_ref__class_name']}
+                    {'class_id': r['class_id_id'], 'class_name': r['class_id__class_name']}
                     for r in rows
                 ],
             })
@@ -968,12 +992,15 @@ class TestScheduleView(APIView):
         TestSchedule.objects.filter(test=test, session=sy).delete()
         section_count = 0
         for class_id in class_ids:
-            section_ids = ClassSectionMaster.objects.filter(
+            # section_master_id (not .id) — TestSchedule.sec_id now stores
+            # the real SectionMaster id directly, not the ClassSectionMaster
+            # join-row id.
+            section_master_ids = ClassSectionMaster.objects.filter(
                 class_master_id=class_id, status=True
-            ).values_list('id', flat=True)
-            for section_id in section_ids:
+            ).values_list('section_master_id', flat=True)
+            for section_id in section_master_ids:
                 TestSchedule.objects.get_or_create(
-                    test=test, class_ref_id=class_id, section_id=section_id, session=sy,
+                    test=test, class_id_id=class_id, sec_id_id=section_id, session=sy,
                     defaults={'created_by': request.user.id},
                 )
                 section_count += 1
@@ -1030,8 +1057,8 @@ class CoScholasticAssignmentView(APIView):
         for a in activities:
             rows = (
                 CoScholasticAssignment.objects.filter(co_scholastic_subject=a, session=sy)
-                .select_related('class_ref', 'section', 'section__section_master')
-                .values('class_ref_id', 'class_ref__class_name', 'section_id', 'section__section_master__section')
+                .select_related('class_id', 'sec_id')
+                .values('class_id_id', 'class_id__class_name', 'sec_id_id', 'sec_id__section')
             )
             result.append({
                 'id': a.id,
@@ -1040,8 +1067,8 @@ class CoScholasticAssignmentView(APIView):
                 'is_active': a.is_active,
                 'assignments': [
                     {
-                        'class_id': r['class_ref_id'], 'class_name': r['class_ref__class_name'],
-                        'section_id': r['section_id'], 'section_name': r['section__section_master__section'],
+                        'class_id': r['class_id_id'], 'class_name': r['class_id__class_name'],
+                        'section_id': r['sec_id_id'], 'section_name': r['sec_id__section'],
                     } for r in rows
                 ],
             })
@@ -1051,7 +1078,12 @@ class CoScholasticAssignmentView(APIView):
         subject_id = request.data.get('subject_id')
         name = (request.data.get('name') or '').strip()
         class_id = request.data.get('class_id')
-        section_ids = request.data.get('section_ids', [])
+        # Frontend checkboxes are built from ClassSectionMaster rows (still
+        # class-scoped, still their own ids) — translate each to its real
+        # SectionMaster id before use.
+        raw_section_ids = request.data.get('section_ids', [])
+        section_ids = [_resolve_section_master_id(sid, from_scope=False) for sid in raw_section_ids]
+        section_ids = [sid for sid in section_ids if sid]
         if not (subject_id or name):
             return Response({'detail': 'subject_id or name is required.'}, status=400)
         sy = current_session_year()
@@ -1071,14 +1103,14 @@ class CoScholasticAssignmentView(APIView):
             # missing ones. This activity's assignments to other classes, and
             # other activities' assignments, are left untouched.
             existing = CoScholasticAssignment.objects.filter(
-                co_scholastic_subject=activity, class_ref_id=class_id, session=sy
+                co_scholastic_subject=activity, class_id_id=class_id, session=sy
             )
-            existing.exclude(section_id__in=section_ids).delete()
-            already = set(existing.values_list('section_id', flat=True))
+            existing.exclude(sec_id__in=section_ids).delete()
+            already = set(existing.values_list('sec_id', flat=True))
             for section_id in section_ids:
                 if section_id not in already:
                     CoScholasticAssignment.objects.create(
-                        co_scholastic_subject=activity, class_ref_id=class_id, section_id=section_id, session=sy,
+                        co_scholastic_subject=activity, class_id_id=class_id, sec_id_id=section_id, session=sy,
                     )
 
         return Response({'detail': 'Saved.', 'id': activity.id, 'name': activity.name}, status=status.HTTP_201_CREATED)
@@ -1099,15 +1131,19 @@ class AssignSubjectTestView(APIView):
 
     def get(self, request):
         p = request.query_params
-        class_id, section_id = p.get('class_id'), p.get('section_id')
-        if not (class_id and section_id):
+        class_id, raw_section_id = p.get('class_id'), p.get('section_id')
+        if not (class_id and raw_section_id):
             return Response({'detail': 'class_id and section_id are required.'}, status=400)
         sy = current_session_year()
+        # Every table here (Timetable.sec_id, TestSchedule, SubjectAssignment,
+        # CoScholasticAssignment) stores the real SectionMaster id directly,
+        # so the incoming ClassSectionMaster id is resolved once, up front.
+        section_id = _resolve_section_master_id(raw_section_id, from_scope=False)
 
         # Subjects actively used in the timetable for this class-section.
         subject_ids = (
             Timetable.objects
-            .filter(class_ref_id=class_id, sections__id=section_id, session_year=sy, subject__isnull=False)
+            .filter(class_id=class_id, sec_id__id=section_id, session=sy, subject__isnull=False)
             .values_list('subject_id', flat=True)
             .distinct()
         )
@@ -1118,7 +1154,7 @@ class AssignSubjectTestView(APIView):
         # Strict: a test only shows for a class-section once it's been
         # explicitly scheduled to it via the Test Schedule master.
         tests = list(
-            Test.objects.filter(session=sy, schedules__section_id=section_id)
+            Test.objects.filter(session=sy, schedules__sec_id=section_id)
             .order_by('display_order', 'id')
             .values('id', 'name', 'code')
             .distinct()
@@ -1127,7 +1163,7 @@ class AssignSubjectTestView(APIView):
         assignments = []
         qs = (
             SubjectAssignment.objects
-            .filter(class_ref_id=class_id, section_id=section_id, session=sy)
+            .filter(class_id=class_id, sec_id=section_id, session=sy)
             .prefetch_related('test_marks')
         )
         for a in qs:
@@ -1144,7 +1180,7 @@ class AssignSubjectTestView(APIView):
         co_scholastic_master = list(
             CoScholasticSubject.objects.filter(
                 session=sy, is_active=True,
-                assignments__class_ref_id=class_id, assignments__section_id=section_id,
+                assignments__class_id=class_id, assignments__sec_id=section_id,
             )
             .order_by('display_order', 'id')
             .values('id', 'name')
@@ -1161,6 +1197,7 @@ class AssignSubjectTestView(APIView):
     def post(self, request):
         data = request.data
         class_id, section_id = data.get('class_id'), data.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=False)
         rows = data.get('rows', [])
         if not (class_id and section_id):
             return Response({'detail': 'class_id and section_id are required.'}, status=400)
@@ -1177,7 +1214,7 @@ class AssignSubjectTestView(APIView):
                 continue
 
             assignment, _ = SubjectAssignment.objects.update_or_create(
-                class_ref_id=class_id, section_id=section_id,
+                class_id_id=class_id, sec_id_id=section_id,
                 subject_id=subject_id, session=sy,
                 defaults={'evaluation_mode': mode, 'is_co_scholastic': is_co},
             )
@@ -1257,26 +1294,27 @@ class StudentDateSheetView(SessionScopedMixin, generics.ListAPIView):
 def _resolve_class_section_ids(class_name, section_name):
     """class_name is the display text (e.g. 'V'), section_name likewise
     (e.g. 'A') or '' for whole-class. Returns (class_id, section_id) —
-    section_id is None for whole-class or an unresolvable section."""
+    section_id is a real **SectionMaster** id (matches StudentNotice/
+    Homework's sec_id field), None for whole-class or an unresolvable
+    section. ClassSectionMaster is used only to confirm this section
+    genuinely exists under this class."""
     from apps.students.models import ClassMaster as _CM, ClassSectionMaster as _CSM
     class_obj = _CM.objects.filter(class_name=class_name).first()
     class_id = class_obj.id if class_obj else None
     section_id = None
     if class_id and section_name:
         sec_obj = _CSM.objects.filter(class_master_id=class_id, section_master__section=section_name).first()
-        section_id = sec_obj.id if sec_obj else None
+        section_id = sec_obj.section_master_id if sec_obj else None
     return class_id, section_id
 
 
 def _notice_roster(class_id, section_name):
-    """Active student ids for a class (+ optional section) — same
-    class_name-is-an-id / per-student section resolution used throughout
-    apps/attendance and HomeworkStudentsView, since Student.class_name
-    stores the ClassMaster id as text and Student.section may hold either
-    the SectionMaster id or legacy display text."""
+    """Active student ids for a class (+ optional section) — section_name is
+    a display string (e.g. "A"), so still resolved per-student via
+    resolve_student_class_section rather than a direct field lookup."""
     if not class_id:
         return []
-    candidates = Student.objects.filter(class_name=str(class_id), status='active')
+    candidates = Student.objects.filter(class_id=class_id, is_shown='YES')
     ids = []
     for s in candidates:
         _, sec = resolve_student_class_section(s)
@@ -1330,7 +1368,7 @@ class StudentNoticeListCreateView(SessionScopedMixin, generics.ListCreateAPIView
             return Response({'detail': 'No active students found for the selected class/section.'}, status=status.HTTP_400_BAD_REQUEST)
 
         common = dict(
-            notice_date=v['notice_date'], class_id=class_id, section_id=section_id,
+            notice_date=v['notice_date'], class_id=class_id, sec_id=section_id,
             sender=request.user.id, sender_type=('teacher' if scope else 'admin'),
             heading=v['heading'], message=v.get('message', ''), session=sy,
         )
@@ -1356,15 +1394,15 @@ class StudentNoticeListCreateView(SessionScopedMixin, generics.ListCreateAPIView
             return qs.none()
         if scope:
             # A teacher only ever sees notices for their own class-section —
-            # plus whole-class notices (blank section_id = every section).
+            # plus whole-class notices (blank sec_id = every section).
             qs = qs.filter(class_id=scope['class_id']).filter(
-                Q(section_id=scope['section_id']) | Q(section_id__isnull=True)
+                Q(sec_id=scope['section_id']) | Q(sec_id__isnull=True)
             )
         else:
             if p.get('class_id'):
                 qs = qs.filter(class_id=p['class_id'])
             if p.get('section_id'):
-                qs = qs.filter(section_id=p['section_id'])
+                qs = qs.filter(sec_id=_resolve_section_master_id(p['section_id'], from_scope=False))
         if p.get('search'):
             q = p['search']
             qs = qs.filter(Q(heading__icontains=q) | Q(message__icontains=q))
@@ -1388,7 +1426,7 @@ class StudentNoticeDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroy
             # A notice outside the teacher's own class-section simply doesn't
             # exist as far as they're concerned (404, not 403).
             qs = qs.filter(class_id=scope['class_id']).filter(
-                Q(section_id=scope['section_id']) | Q(section_id__isnull=True)
+                Q(sec_id=scope['section_id']) | Q(sec_id__isnull=True)
             )
         return qs
 
@@ -1413,7 +1451,7 @@ class StudentNoticeBulkDeleteView(APIView):
             return err
         if scope:
             qs = qs.filter(class_id=scope['class_id']).filter(
-                Q(section_id=scope['section_id']) | Q(section_id__isnull=True)
+                Q(sec_id=scope['section_id']) | Q(sec_id__isnull=True)
             )
         count = qs.count()
         qs.delete()
@@ -1430,7 +1468,7 @@ def _student_scope_or_error(request):
     (None, None) — unrestricted."""
     if not getattr(request.user, 'is_student', False):
         return None, None
-    student = Student.objects.filter(id=request.user.student_id, status='active').first()
+    student = Student.objects.filter(id=request.user.student_id, is_shown='YES').first()
     if not student:
         return None, Response({'detail': 'Student record not found.'}, status=status.HTTP_403_FORBIDDEN)
     class_name, section_name = resolve_student_class_section(student)
@@ -1542,7 +1580,10 @@ class StaffNoticeDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAP
 
 class HomeworkSubjectsView(APIView):
     """Distinct subjects assigned to a class+section in the timetable
-    (active session). section_id = ClassSectionMaster id (timetable M2M)."""
+    (active session). Timetable.sec_id stores real SectionMaster ids
+    directly, so a teacher-scope section_id (already a SectionMaster id)
+    is used as-is, while the admin/query-param path's ClassSectionMaster
+    id is resolved first."""
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
@@ -1551,14 +1592,15 @@ class HomeworkSubjectsView(APIView):
             return err
         class_id = scope['class_id'] if scope else request.query_params.get('class_id')
         section_id = scope['section_id'] if scope else request.query_params.get('section_id')
+        section_id = _resolve_section_master_id(section_id, from_scope=bool(scope))
         if not class_id:
             return Response({'detail': 'class_id is required.'}, status=400)
-        qs = Timetable.objects.filter(class_ref_id=class_id, subject__isnull=False)
+        qs = Timetable.objects.filter(class_id=class_id, subject__isnull=False)
         if section_id:
-            qs = qs.filter(sections__id=section_id)
+            qs = qs.filter(sec_id__id=section_id)
         sy = current_session_year()
         if sy:
-            qs = qs.filter(session_year=sy)
+            qs = qs.filter(session=sy)
         if scope:
             # A teacher only ever sees the subjects they're assigned to teach
             # (Staff.subjects) — same restriction as Marks Feeding.
@@ -1588,7 +1630,7 @@ class HomeworkStudentsView(APIView):
         section_name = scope['section_name'] if scope else (request.query_params.get('section_name') or '').strip()
         if not class_id:
             return Response({'detail': 'class_id is required.'}, status=400)
-        # status='active' — a student who has left (e.g. TC issued) showing
+        # is_shown='YES' — a student who has left (e.g. TC issued) showing
         # up in this roster caused a real bug: BulkStudentAttendanceView's
         # teacher-roster validation uses _notice_roster, which already
         # excludes inactive students, so an inactive student picked from
@@ -1596,7 +1638,7 @@ class HomeworkStudentsView(APIView):
         # the save with no error. Matching the filter here is the actual
         # fix — the picker should never offer a student that can't
         # actually be targeted.
-        students = Student.objects.filter(class_name=str(class_id), status='active')
+        students = Student.objects.filter(class_id=class_id, is_shown='YES')
         result = []
         for s in students:
             _, sec = resolve_student_class_section(s)
@@ -1625,12 +1667,15 @@ class HomeworkListView(SessionScopedMixin, generics.ListAPIView):
         if scope:
             # Ignore whatever class_id/section_id the client sent — a
             # teacher only ever sees their own class-section's homework.
-            qs = qs.filter(class_id=scope['class_id'], section_id=scope['section_id'])
+            qs = qs.filter(class_id=scope['class_id'], sec_id=scope['section_id'])
         else:
             if p.get('class_id'):
                 qs = qs.filter(class_id=p['class_id'])
             if p.get('section_id'):
-                qs = qs.filter(section_id=p['section_id'])
+                # request-supplied section_id is a ClassSectionMaster id
+                # (the frontend's class-scoped dropdown) — translate before
+                # filtering on sec_id, which now stores SectionMaster ids.
+                qs = qs.filter(sec_id=_resolve_section_master_id(p['section_id'], from_scope=False))
         if p.get('date'):
             qs = qs.filter(homework_date=p['date'])
         if p.get('subject_id'):
@@ -1699,7 +1744,7 @@ class HomeworkCreateView(APIView):
             if not subject_id or (not desc and not link and not f):
                 continue
             hw = Homework.objects.create(
-                homework_date=homework_date, class_id=class_id, section_id=section_id,
+                homework_date=homework_date, class_id=class_id, sec_id=section_id,
                 sender=request.user.id, sender_type=sender_type,
                 subject_id=subject_id, description=desc, link=link, file=f, session=sy,
             )
@@ -1731,7 +1776,7 @@ class HomeworkDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIVi
             # A homework row outside the teacher's own class-section simply
             # doesn't exist as far as they're concerned (404, not 403) —
             # they can't view/edit/delete it either way.
-            qs = qs.filter(class_id=scope['class_id'], section_id=scope['section_id'])
+            qs = qs.filter(class_id=scope['class_id'], sec_id=scope['section_id'])
         return qs
 
 
@@ -1838,15 +1883,15 @@ def _infer_file_type(uploaded_file):
 
 def _newsfeed_roster(class_id, section_id):
     """Active student ids for one Newsfeed target — section_id is a
-    ClassSectionMaster id (or None for "whole class"), so it's resolved to
-    a display section name first, then handed to _notice_roster (the same
+    **SectionMaster** id (or None for "whole class"), resolved to a display
+    section name first, then handed to _notice_roster (the same
     class_name-is-an-id / per-student section resolution used by Homework/
-    StudentNotice)."""
+    StudentNotice). Callers must resolve any incoming ClassSectionMaster id
+    to a SectionMaster id first (see _resolve_section_master_id)."""
     section_name = None
     if section_id:
-        from apps.students.models import ClassSectionMaster as _CSM
-        csm = _CSM.objects.filter(id=section_id).first()
-        section_name = csm.section_name if csm else None
+        section_master = SectionMaster.objects.filter(id=section_id).first()
+        section_name = section_master.section if section_master else None
     return _notice_roster(class_id, section_name)
 
 
@@ -1913,6 +1958,16 @@ class NewsfeedListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
         if not targets_in:
             return Response({'detail': 'Select at least one class/section.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # A scope-derived target's section_id is already a SectionMaster id;
+        # an admin-supplied target's section_id is still a ClassSectionMaster
+        # id (the picker is built from NewsfeedClassSectionsView, which
+        # enumerates ClassSectionMaster rows) — normalize both to
+        # SectionMaster ids once, here, before either roster lookup or
+        # NewsfeedTarget storage touches them.
+        if not scope:
+            for t in targets_in:
+                t['section_id'] = _resolve_section_master_id(t.get('section_id'), from_scope=False)
+
         student_ids = set()
         for t in targets_in:
             student_ids.update(_newsfeed_roster(t['class_id'], t.get('section_id')))
@@ -1925,7 +1980,7 @@ class NewsfeedListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
             sender=request.user.id, sender_type=('teacher' if scope else 'admin'), session=sy,
         )
         NewsfeedTarget.objects.bulk_create([
-            NewsfeedTarget(newsfeed=newsfeed, class_id=t['class_id'], section_id=t.get('section_id') or None)
+            NewsfeedTarget(newsfeed=newsfeed, class_id=t['class_id'], sec_id=t.get('section_id') or None)
             for t in targets_in
         ])
         NewsfeedStudent.objects.bulk_create([
@@ -1948,7 +2003,7 @@ class NewsfeedListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
             return qs.none()
         if scope:
             qs = qs.filter(targets__class_id=scope['class_id']).filter(
-                Q(targets__section_id=scope['section_id']) | Q(targets__section_id__isnull=True)
+                Q(targets__sec_id=scope['section_id']) | Q(targets__sec_id__isnull=True)
             ).distinct()
         else:
             if p.get('status'):
@@ -1980,7 +2035,7 @@ class NewsfeedDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIVi
             # A post outside the teacher's own class-section simply doesn't
             # exist as far as they're concerned (404, not 403).
             qs = qs.filter(targets__class_id=scope['class_id']).filter(
-                Q(targets__section_id=scope['section_id']) | Q(targets__section_id__isnull=True)
+                Q(targets__sec_id=scope['section_id']) | Q(targets__sec_id__isnull=True)
             ).distinct()
         return qs
 
@@ -2024,7 +2079,7 @@ def _newsfeed_visible_or_error(request, newsfeed):
         return err
     if scope:
         ok = newsfeed.targets.filter(class_id=scope['class_id']).filter(
-            Q(section_id=scope['section_id']) | Q(section_id__isnull=True)
+            Q(sec_id=scope['section_id']) | Q(sec_id__isnull=True)
         ).exists()
         if not ok:
             return Response({'detail': 'Not visible to you.'}, status=status.HTTP_403_FORBIDDEN)
@@ -2224,6 +2279,11 @@ class EventListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
         except (ValueError, TypeError):
             return Response({'detail': 'targets must be valid JSON.'}, status=status.HTTP_400_BAD_REQUEST)
         targets_in = [t for t in targets_in if isinstance(t, dict) and t.get('class_id')]
+        # Admin-supplied section_id is still a ClassSectionMaster id (same
+        # picker pattern as Newsfeed) — normalize to a SectionMaster id
+        # once, here, before either roster lookup or EventTarget storage.
+        for t in targets_in:
+            t['section_id'] = _resolve_section_master_id(t.get('section_id'), from_scope=False)
 
         sy = current_session_year() or ''
         event = Event.objects.create(
@@ -2235,7 +2295,7 @@ class EventListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
             sender=request.user.id, sender_type='admin', session=sy,
         )
         EventTarget.objects.bulk_create([
-            EventTarget(event=event, class_id=t['class_id'], section_id=t.get('section_id') or None)
+            EventTarget(event=event, class_id=t['class_id'], sec_id=t.get('section_id') or None)
             for t in targets_in
         ])
 
@@ -2247,7 +2307,7 @@ class EventListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
             for t in targets_in:
                 student_ids.update(_newsfeed_roster(t['class_id'], t.get('section_id')))
             if not targets_in:
-                student_ids = set(Student.objects.filter(status='active').values_list('id', flat=True))
+                student_ids = set(Student.objects.filter(is_shown='YES').values_list('id', flat=True))
             EventStudent.objects.bulk_create([EventStudent(event=event, stu_id=sid) for sid in student_ids])
 
         if show_to_teachers:
@@ -2305,9 +2365,9 @@ class EventDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView)
         if instance.show_to_students and not had_students:
             student_ids = set()
             for t in instance.targets.all():
-                student_ids.update(_newsfeed_roster(t.class_id, t.section_id))
+                student_ids.update(_newsfeed_roster(t.class_id_id, t.sec_id_id))
             if not instance.targets.exists():
-                student_ids = set(Student.objects.filter(status='active').values_list('id', flat=True))
+                student_ids = set(Student.objects.filter(is_shown='YES').values_list('id', flat=True))
             EventStudent.objects.bulk_create(
                 [EventStudent(event=instance, stu_id=sid) for sid in student_ids], ignore_conflicts=True,
             )

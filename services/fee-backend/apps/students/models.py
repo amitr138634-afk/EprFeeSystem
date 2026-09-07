@@ -13,7 +13,7 @@ class NewAdmission(models.Model):
     date_of_birth = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=1, choices=[('M', 'Male'), ('F', 'Female'), ('O', 'Other')], default='M')
     applying_for_class = models.CharField(max_length=50)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
     previous_school = models.CharField(max_length=200, blank=True)
     address = models.TextField(blank=True)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='enquiry')

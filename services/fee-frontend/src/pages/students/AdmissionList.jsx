@@ -31,8 +31,8 @@ export default function AdmissionList() {
   const params = {
     type: 'new',
     ...(session && { session }),
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 

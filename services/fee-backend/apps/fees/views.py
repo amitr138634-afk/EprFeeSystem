@@ -35,11 +35,20 @@ from utils.permissions import IsSchoolAdmin, IsSchoolStaff
 from utils.student_auth import IsStudent
 from utils.teacher_auth import IsTeacher
 from utils.session import SessionScopedMixin, current_session_year, resolve_session_field
+from types import SimpleNamespace
 import uuid
 
 
 def generate_receipt_no(prefix='R'):
     return f"{prefix}{timezone.now().strftime('%Y%m%d')}{str(uuid.uuid4().int)[:6]}"
+
+
+def normalize_fee_type(type_value):
+    """FeeAmount.type stores 'OLD'/'NEW' (upper-case) — Student.type and
+    AdmissionQuery.type store lowercase 'old'/'new'. Every place that
+    filters/creates a FeeAmount row from one of those goes through this
+    first so the two conventions don't silently fail to match."""
+    return (type_value or 'NEW').upper()
 
 
 class FeeHeadListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
@@ -128,7 +137,7 @@ class PromoteFeeHeadsView(APIView):
 class FeeAmountListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
     serializer_class = FeeAmountSerializer
     permission_classes = [IsSchoolAdmin]
-    queryset = FeeAmount.objects.all().order_by('head_name')
+    queryset = FeeAmount.objects.all().order_by('class_id', 'type')
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -137,12 +146,15 @@ class FeeAmountListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
         if class_id:
             qs = qs.filter(class_id=class_id)
         if type_param:
-            qs = qs.filter(type=type_param)
+            qs = qs.filter(type=normalize_fee_type(type_param))
         return qs
 
     def create(self, request, *args, **kwargs):
         # Bulk create for multiple fee heads
         data_list = request.data if isinstance(request.data, list) else [request.data]
+        for item in data_list:
+            if item.get('type'):
+                item['type'] = normalize_fee_type(item['type'])
         serializer = self.get_serializer(data=data_list, many=True)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
@@ -285,12 +297,18 @@ class PayFeeView(APIView):
     permission_classes = [IsSchoolStaff]
 
     def post(self, request):
+        from apps.masters.models import Student
+
         serializer = PayFeeSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         data = serializer.validated_data
         items_data = data.pop('items')
+
+        student = Student.objects.filter(id=data['student_id']).first()
+        if student is None:
+            return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
 
         total = sum(item.get('amount', 0) for item in items_data)
         discount = sum(item.get('discount', 0) for item in items_data)
@@ -301,10 +319,10 @@ class PayFeeView(APIView):
             receipt_no=generate_receipt_no(),
             student_id=data['student_id'],
             student_name=data['student_name'],
-            class_name=data['class_name'],
-            section_name=data['section_name'],
+            class_id=student.class_id,
+            sec_id=student.sec_id,
             admission_no=data['admission_no'],
-            session_year=current_session_year() or data['session_year'],
+            session=current_session_year() or data['session'],
             payment_date=data['payment_date'],
             payment_mode=data['payment_mode'],
             cheque_no=data.get('cheque_no', ''),
@@ -334,7 +352,7 @@ class PayFeeView(APIView):
 class FeeReceiptListView(SessionScopedMixin, generics.ListAPIView):
     serializer_class = FeeReceiptListSerializer
     permission_classes = [IsSchoolStaff]
-    queryset = FeeReceipt.objects.all()
+    queryset = FeeReceipt.objects.select_related('class_id', 'sec_id')
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -345,8 +363,8 @@ class FeeReceiptListView(SessionScopedMixin, generics.ListAPIView):
             qs = qs.filter(payment_date=params['date'])
         if params.get('from_date') and params.get('to_date'):
             qs = qs.filter(payment_date__range=[params['from_date'], params['to_date']])
-        if params.get('class_name'):
-            qs = qs.filter(class_name=params['class_name'])
+        if params.get('class_id'):
+            qs = qs.filter(class_id=params['class_id'])
         if params.get('payment_mode'):
             qs = qs.filter(payment_mode=params['payment_mode'])
         if params.get('status'):
@@ -400,13 +418,13 @@ class ClasswiseCollectionReportView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
 
         student_ids = list(students.values_list('id', flat=True))
         qs = FeePaid.objects.filter(type='REGULAR', stu_id__in=student_ids)
@@ -453,11 +471,11 @@ class FeeDefaulterView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -568,6 +586,11 @@ class UniformSaleView(APIView):
         if not data.get('student_id'):
             return Response({'detail': 'student_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        from apps.masters.models import Student
+        student = Student.objects.filter(id=data['student_id']).first()
+        if student is None:
+            return Response({'detail': 'Student not found.'}, status=status.HTTP_404_NOT_FOUND)
+
         item_ids = [i['uniform_item_id'] for i in items_data]
         catalog = {u.id: u for u in UniformItem.objects.filter(id__in=item_ids, is_active=True)}
 
@@ -609,8 +632,8 @@ class UniformSaleView(APIView):
                 student_id=data['student_id'],
                 student_name=data.get('student_name', ''),
                 admission_no=data.get('admission_no', ''),
-                class_name=data.get('class_name', ''),
-                section=data.get('section', ''),
+                class_id=student.class_id,
+                sec_id=student.sec_id,
                 sale_date=data.get('sale_date', str(timezone.now().date())),
                 sub_total=round(sub_total, 2),
                 discount_type=discount_type,
@@ -668,8 +691,8 @@ class UniformSaleListView(generics.ListAPIView):
             qs = qs.filter(sale_date=params['date'])
         if params.get('from_date') and params.get('to_date'):
             qs = qs.filter(sale_date__range=[params['from_date'], params['to_date']])
-        if params.get('class_name'):
-            qs = qs.filter(class_name=params['class_name'])
+        if params.get('class_id'):
+            qs = qs.filter(class_id=params['class_id'])
         payment_status = params.get('payment_status')
         if payment_status == 'cancelled':
             qs = qs.filter(status='cancelled')
@@ -925,14 +948,14 @@ class MonthlyCollectionReportView(APIView):
         if session:
             qs = qs.filter(session=session)
 
-        if params.get('class_name') or params.get('section'):
-            students = Student.objects.filter(status='active')
+        if params.get('class_id') or params.get('section_id'):
+            students = Student.objects.filter(is_shown='YES')
             if session:
                 students = students.filter(session=session)
-            if params.get('class_name'):
-                students = students.filter(class_name=params['class_name'])
-            if params.get('section'):
-                students = students.filter(section=params['section'])
+            if params.get('class_id'):
+                students = students.filter(class_id=params['class_id'])
+            if params.get('section_id'):
+                students = students.filter(sec_id=params['section_id'])
             qs = qs.filter(stu_id__in=list(students.values_list('id', flat=True)))
 
         month_totals = {m: 0.0 for m in MONTH_COLUMNS}
@@ -1023,7 +1046,7 @@ class AssignAdditionalHeadView(APIView):
         except AdditionalFee.DoesNotExist:
             return Response({'detail': 'Additional head not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        session = data.get('session') or current_session_year() or head.session_year
+        session = data.get('session') or current_session_year() or head.session
 
         created, skipped = [], []
         for month in months:
@@ -1079,7 +1102,7 @@ class RemoveAdditionalHeadView(APIView):
 
 class AdmissionQueryListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
     permission_classes = [IsSchoolStaff]
-    queryset = AdmissionQuery.objects.all()
+    queryset = AdmissionQuery.objects.select_related('class_id')
     session_scope_create = False  # injected manually below alongside created_by
 
     def get_serializer_class(self):
@@ -1134,7 +1157,7 @@ Thank you for your interest in our school for admission of your child {query.stu
 
 Query Details:
 - Student Name: {query.student_name}
-- Class: {query.class_name}
+- Class: {query.class_id.class_name}
 - Session: {query.session}
 - Date of Birth: {query.date_of_birth}
 - Query Date: {query.query_date.strftime('%d-%m-%Y')}
@@ -1271,7 +1294,7 @@ class RegistrationReceiptView(APIView):
                 'payment_date': payment.date,
                 'student_name': query.student_name,
                 'father_name': query.father_name,
-                'class_name': query.class_name,
+                'class_name': query.class_id.class_name,
                 'mobile': query.father_mobile,
                 'session': query.session,
                 'amount': payment.amount,
@@ -1297,11 +1320,11 @@ class CancelledAdmissionsReportView(APIView):
 
     def get(self, request):
         params = request.query_params
-        qs = AdmissionQuery.objects.filter(adm_status='unapproved')
+        qs = AdmissionQuery.objects.filter(adm_status='unapproved').select_related('class_id')
         if params.get('session'):
             qs = qs.filter(session=params['session'])
-        if params.get('class_name'):
-            qs = qs.filter(class_name=params['class_name'])
+        if params.get('class_id'):
+            qs = qs.filter(class_id=params['class_id'])
         if params.get('search'):
             search = params['search']
             qs = qs.filter(
@@ -1315,7 +1338,7 @@ class CancelledAdmissionsReportView(APIView):
             'father_name': q.father_name,
             'mother_name': q.mother_name,
             'father_mobile': q.father_mobile,
-            'class_name': q.class_name,
+            'class_name': q.class_id.class_name,
             'session': q.session,
             'type': q.type,
             'query_date': q.query_date,
@@ -1353,11 +1376,7 @@ class ApproveAdmissionView(APIView):
             
             # Fee structure must be defined for this class before admission can
             # proceed — otherwise there'd be nothing to bill the student for.
-            fee_amounts = FeeAmount.objects.filter(
-                class_id=query.class_id,
-                type='new',
-                session=query.session
-            ).order_by('id')[:20]  # Max 20 heads
+            fee_amounts = get_class_fee_amounts(query.class_id, query.session)
 
             if not fee_amounts:
                 return Response(
@@ -1375,6 +1394,14 @@ class ApproveAdmissionView(APIView):
                 new_num = 1
             admission_no = f'STU{year}{new_num:04d}'
 
+            from apps.masters.models import SectionMaster
+            default_section = SectionMaster.objects.filter(section__iexact='A').first() or SectionMaster.objects.order_by('id').first()
+            if default_section is None:
+                return Response(
+                    {'detail': 'No sections defined yet. Please define at least one section (Section Master) before approving admissions.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
             # Create student record
             student = Student.objects.create(
                 admission_no=admission_no,
@@ -1387,12 +1414,15 @@ class ApproveAdmissionView(APIView):
                 mother_mobile=query.mother_mobile,
                 father_email=query.father_email or '',
                 mother_email=query.mother_email or '',
-                class_name=query.class_id,
-                section='1',  # SectionMaster id 1 = Section A; staff reassign the real section later
+                class_id=query.class_id,
+                # AdmissionQuery has no section field — default to "Section A"
+                # (by name, not a hardcoded id, since SectionMaster ids are
+                # not guaranteed stable); staff reassign the real section
+                # afterwards via Change Section, same as before this change.
+                sec_id=default_section,
                 type='new',   # New student
                 session=query.session,
                 admission_date=timezone.now().date(),
-                status='active'
             )
 
             # Build dynamic column assignments for student_fee_details
@@ -1412,7 +1442,16 @@ class ApproveAdmissionView(APIView):
                 for month_full, month_abbr in months_map.items():
                     col_name = f'head{head_num}_{month_abbr}'
                     fee_data[col_name] = getattr(fee, month_full, 0)
-            
+
+            # This is a raw SQL insert (bypasses the ORM), so StudentFeeDetail's
+            # Python-level model defaults never apply — every NOT NULL column
+            # must be given an explicit value here, including tp_apr..tp_mar
+            # (transport fee, zero until Apply Transport is used) and
+            # is_transport (route/bus_stop stay NULL — nullable, no transport yet).
+            for month_abbr in months_map.values():
+                fee_data[f'tp_{month_abbr}'] = 0
+            fee_data['is_transport'] = 'NO'
+
             # Get the tenant database connection
             tenant_db = get_current_tenant()
             
@@ -1564,7 +1603,7 @@ class StudentSearchView(APIView):
                 'class_name': class_name,
                 'section': section_name,
                 'session': student.session,
-                'status': student.status,
+                'is_shown': student.is_shown,
                 'tc_issue': student.tc_issue,
             })
         except Student.DoesNotExist:
@@ -1581,19 +1620,19 @@ class StudentsByClassView(APIView):
     def get(self, request):
         from apps.masters.models import Student
         
-        class_name = request.query_params.get('class_name')
+        class_id = request.query_params.get('class_id')
         session = request.query_params.get('session') or current_session_year()
 
-        if not class_name:
+        if not class_id:
             return Response(
-                {'detail': 'class_name is required'},
+                {'detail': 'class_id is required'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         # Includes TC-issued students too (flagged via tc_issue in the response)
         # so staff can see/search them rather than have them silently vanish —
-        # still excludes plain 'inactive' students.
-        students = Student.objects.filter(class_name=class_name, status__in=['active', 'tc_issued'])
+        # still excludes plain deactivated students (is_shown='NO' and no TC).
+        students = Student.objects.filter(class_id=class_id).filter(Q(is_shown='YES') | Q(tc_issue='YES'))
 
         if session:
             students = students.filter(session=session)
@@ -1657,9 +1696,9 @@ class SiblingGroupListView(APIView):
             student = students.get(m.stu_id)
             if not student:
                 continue
-            if params.get('class_name') and student.class_name != params['class_name']:
+            if params.get('class_id') and str(student.class_id_id) != str(params['class_id']):
                 continue
-            if params.get('section') and student.section != params['section']:
+            if params.get('section_id') and str(student.sec_id_id) != str(params['section_id']):
                 continue
             if params.get('search'):
                 search = params['search'].lower()
@@ -1717,14 +1756,14 @@ class GenerateSiblingsView(APIView):
         from collections import defaultdict
         from apps.masters.models import Student, SiblingGroup, SiblingMember
 
-        class_name = request.data.get('class_name')
-        section = request.data.get('section')
+        class_id = request.data.get('class_id')
+        section_id = request.data.get('section_id')
 
-        students = Student.objects.filter(status='active').exclude(father_name='').exclude(mother_name='')
-        if class_name:
-            students = students.filter(class_name=class_name)
-        if section:
-            students = students.filter(section=section)
+        students = Student.objects.filter(is_shown='YES').exclude(father_name='').exclude(mother_name='')
+        if class_id:
+            students = students.filter(class_id=class_id)
+        if section_id:
+            students = students.filter(sec_id=section_id)
 
         buckets = defaultdict(list)
         for s in students:
@@ -1842,50 +1881,20 @@ class ChangeSectionView(APIView):
     """Change Section utility — list students in a class+section, then
     bulk-move selected students to a different section (same class).
 
-    Student.section stores either the SectionMaster id (newer students)
-    or the literal section letter (older students). Both cases are handled
-    via _section_filter_q / _resolve_section_value helpers."""
+    class_id/sec_id are real FKs now, so this no longer needs the old
+    dual-mode "id-or-legacy-text" matching shims — plain equality filters."""
     permission_classes = [IsSchoolStaff]
-
-    @staticmethod
-    def _section_filter_q(section_name):
-        """Q matching both SectionMaster-id-based and literal-name-based storage."""
-        from apps.masters.models import SectionMaster
-        sm = SectionMaster.objects.filter(section=section_name).first()
-        q = Q(section=section_name)
-        if sm:
-            q |= Q(section=str(sm.id))
-        return q
-
-    @staticmethod
-    def _class_filter_q(class_name):
-        """Q matching both ClassMaster-id-based and literal-name-based storage."""
-        from apps.masters.models import ClassMaster
-        cm = ClassMaster.objects.filter(class_name=class_name).first()
-        q = Q(class_name=class_name)
-        if cm:
-            q |= Q(class_name=str(cm.id))
-        return q
-
-    @staticmethod
-    def _resolve_section_value(section_name):
-        """Value to write into Student.section — prefer SectionMaster id."""
-        from apps.masters.models import SectionMaster
-        sm = SectionMaster.objects.filter(section=section_name).first()
-        return str(sm.id) if sm else section_name
 
     def get(self, request):
         from apps.masters.models import Student
 
-        class_name = request.query_params.get('class_name')
-        section = request.query_params.get('section')
-        if not class_name or not section:
-            return Response({'detail': 'class_name and section are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        class_id = request.query_params.get('class_id')
+        section_id = request.query_params.get('section_id')
+        if not class_id or not section_id:
+            return Response({'detail': 'class_id and section_id are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = current_session_year()
-        students = Student.objects.filter(
-            Q(status='active') & self._class_filter_q(class_name) & self._section_filter_q(section)
-        )
+        students = Student.objects.filter(is_shown='YES', class_id=class_id, sec_id=section_id)
         if session:
             students = students.filter(session=session)
 
@@ -1905,34 +1914,31 @@ class ChangeSectionView(APIView):
     def post(self, request):
         from apps.masters.models import Student
 
-        class_name = request.data.get('class_name')
-        from_section = request.data.get('from_section')
-        to_section = request.data.get('to_section')
+        class_id = request.data.get('class_id')
+        from_section_id = request.data.get('from_section_id')
+        to_section_id = request.data.get('to_section_id')
         student_ids = request.data.get('student_ids')  # optional list
 
-        if not class_name or not from_section or not to_section:
-            return Response({'detail': 'class_name, from_section, and to_section are required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if str(from_section) == str(to_section):
-            return Response({'detail': 'to_section must be different from from_section.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not class_id or not from_section_id or not to_section_id:
+            return Response({'detail': 'class_id, from_section_id, and to_section_id are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if str(from_section_id) == str(to_section_id):
+            return Response({'detail': 'to_section_id must be different from from_section_id.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = current_session_year()
-        qs = Student.objects.filter(
-            Q(status='active') & self._class_filter_q(class_name) & self._section_filter_q(from_section)
-        )
+        qs = Student.objects.filter(is_shown='YES', class_id=class_id, sec_id=from_section_id)
         if session:
             qs = qs.filter(session=session)
         if student_ids:
             qs = qs.filter(id__in=student_ids)
 
-        new_section_value = self._resolve_section_value(to_section)
-        count = qs.update(section=new_section_value)
-        return Response({'detail': f'{count} student(s) moved to section {to_section}.', 'count': count})
+        count = qs.update(sec_id=to_section_id)
+        return Response({'detail': f'{count} student(s) moved to the new section.', 'count': count})
 
 
 class PromoteStudentsView(APIView):
     """Students tab of Promote Student — list students in a source
     class(+section), then bulk-move ('clone') them into a target class via
-    the Clone button. Updates Student.class_name in place; doesn't touch
+    the Clone button. Updates Student.class_id in place; doesn't touch
     fee structure (handled separately, e.g. via Complete Detail's
     class-change flow, if that's needed for promoted students)."""
     permission_classes = [IsSchoolStaff]
@@ -1940,17 +1946,17 @@ class PromoteStudentsView(APIView):
     def get(self, request):
         from apps.masters.models import Student
 
-        class_name = request.query_params.get('class_name')
-        if not class_name:
-            return Response({'detail': 'class_name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        class_id = request.query_params.get('class_id')
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = current_session_year()
-        students = Student.objects.filter(status='active', class_name=class_name)
+        students = Student.objects.filter(is_shown='YES', class_id=class_id)
         if session:
             students = students.filter(session=session)
-        section = request.query_params.get('section')
-        if section:
-            students = students.filter(section=section)
+        section_id = request.query_params.get('section_id')
+        if section_id:
+            students = students.filter(sec_id=section_id)
 
         rows = []
         for s in students.order_by('student_name'):
@@ -1967,26 +1973,26 @@ class PromoteStudentsView(APIView):
     def post(self, request):
         from apps.masters.models import Student
 
-        class_name = request.data.get('class_name')
-        target_class_name = request.data.get('target_class_name')
-        section = request.data.get('section')
-        target_section = request.data.get('target_section')
+        class_id = request.data.get('class_id')
+        target_class_id = request.data.get('target_class_id')
+        section_id = request.data.get('section_id')
+        target_section_id = request.data.get('target_section_id')
 
-        if not class_name or not target_class_name:
-            return Response({'detail': 'class_name and target_class_name are required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if str(class_name) == str(target_class_name) and str(section or '') == str(target_section or ''):
+        if not class_id or not target_class_id:
+            return Response({'detail': 'class_id and target_class_id are required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if str(class_id) == str(target_class_id) and str(section_id or '') == str(target_section_id or ''):
             return Response({'detail': 'Target class/section must be different from the source.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = current_session_year()
-        students = Student.objects.filter(status='active', class_name=class_name)
+        students = Student.objects.filter(is_shown='YES', class_id=class_id)
         if session:
             students = students.filter(session=session)
-        if section:
-            students = students.filter(section=section)
+        if section_id:
+            students = students.filter(sec_id=section_id)
 
-        update_fields = {'class_name': target_class_name}
-        if target_section:
-            update_fields['section'] = target_section
+        update_fields = {'class_id': target_class_id}
+        if target_section_id:
+            update_fields['sec_id'] = target_section_id
         count = students.update(**update_fields)
         return Response({'detail': f'{count} student(s) cloned to the new class/section.', 'count': count})
 
@@ -2004,7 +2010,7 @@ class StudentNameSearchView(APIView):
             return Response([])
 
         session = request.query_params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
         students = students.filter(
@@ -2021,6 +2027,11 @@ class StudentNameSearchView(APIView):
                 'student_name': s.student_name,
                 'class_name': resolved_class,
                 'section': resolved_section,
+                # Raw ids too — display-only class_name/section above can't be
+                # written back as a class_id/sec_id FK on whatever record this
+                # search result feeds into (e.g. Half Day / Short Leave).
+                'class_id': s.class_id_id,
+                'section_id': s.sec_id_id,
                 'father_name': s.father_name,
                 'mother_name': s.mother_name,
                 'father_mobile': s.father_mobile,
@@ -2038,7 +2049,7 @@ class ClasswiseStrengthView(APIView):
         from apps.masters.models import Student
 
         session = request.query_params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
 
@@ -2073,13 +2084,13 @@ class StudentListReportView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('type'):
             students = students.filter(type=params['type'])
         if params.get('search'):
@@ -2116,24 +2127,24 @@ class StudentIdCardListView(APIView):
 
     def get(self, request):
         from apps.masters.models import Student
-        from apps.transport.models import StudentTransport
+        from apps.fees.models import StudentFeeDetail
 
         params = request.query_params
-        if not params.get('class_name'):
-            return Response({'detail': 'class_name is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not params.get('class_id'):
+            return Response({'detail': 'class_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active', class_name=params['class_name'])
+        students = Student.objects.filter(is_shown='YES', class_id=params['class_id']).select_related('blood_group', 'house')
         if session:
             students = students.filter(session=session)
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
 
         students = list(students.order_by('roll_no', 'student_name')[:500])
         student_ids = [s.id for s in students]
         transport_map = {
-            t.student_id: t for t in
-            StudentTransport.objects.filter(student_id__in=student_ids, status='active').select_related('route', 'stop', 'route__vehicle')
+            d.stu_id: d for d in
+            StudentFeeDetail.objects.filter(stu_id__in=student_ids, is_transport='YES').select_related('route', 'bus_stop', 'route__vehicle')
         }
 
         request_scheme = request.build_absolute_uri('/')[:-1]
@@ -2151,15 +2162,15 @@ class StudentIdCardListView(APIView):
                 'session': s.session,
                 'date_of_birth': s.date_of_birth,
                 'gender': s.gender,
-                'blood_group': s.blood_group,
-                'house': s.house,
+                'blood_group': s.blood_group.name if s.blood_group_id else '',
+                'house': s.house.house_name if s.house_id else '',
                 'father_name': s.father_name,
                 'mother_name': s.mother_name,
                 'father_mobile': s.father_mobile,
                 'photo': (request_scheme + s.photo.url) if s.photo else None,
-                'route_name': t.route.name if t else '',
-                'stop_name': t.stop.name if t else '',
-                'vehicle_no': t.route.vehicle.bus_no if (t and t.route.vehicle) else '',
+                'route_name': t.route.name if (t and t.route_id) else '',
+                'stop_name': t.bus_stop.name if (t and t.bus_stop_id) else '',
+                'vehicle_no': t.route.vehicle.bus_no if (t and t.route_id and t.route.vehicle_id) else '',
             })
         return Response(results)
 
@@ -2182,12 +2193,11 @@ class IDCardGenerateView(APIView):
         students = Student.objects.filter(id__in=student_ids)
         count = 0
         for student in students:
-            resolved_class, resolved_section = resolve_student_class_section(student)
             IDCard.objects.update_or_create(
                 stu_id=student.id, session=student.session,
                 defaults={
                     'admission_no': student.admission_no, 'student_name': student.student_name,
-                    'class_name': resolved_class, 'section': resolved_section,
+                    'class_id_id': student.class_id_id, 'sec_id_id': student.sec_id_id,
                     'generated_by': request.user.id,
                 },
             )
@@ -2211,7 +2221,7 @@ class MyIDCardsView(APIView):
 
     def get(self, request):
         from apps.masters.models import Student, SchoolMaster
-        from apps.transport.models import StudentTransport
+        from apps.fees.models import StudentFeeDetail
 
         card = IDCard.objects.filter(stu_id=request.user.student_id).order_by('-created_at').first()
         if card is None:
@@ -2222,22 +2232,23 @@ class MyIDCardsView(APIView):
             return Response({'card': None, 'school': None})
 
         resolved_class, resolved_section = resolve_student_class_section(student)
-        transport = StudentTransport.objects.filter(
-            student_id=student.id, status='active'
-        ).select_related('route', 'stop', 'route__vehicle').first()
+        transport = StudentFeeDetail.objects.filter(
+            stu_id=student.id, is_transport='YES'
+        ).select_related('route', 'bus_stop', 'route__vehicle').first()
 
         request_scheme = request.build_absolute_uri('/')[:-1]
         card_data = {
             'admission_no': student.admission_no, 'roll_no': student.roll_no,
             'student_name': student.student_name, 'class_name': resolved_class, 'section': resolved_section,
             'session': student.session, 'date_of_birth': student.date_of_birth, 'gender': student.gender,
-            'blood_group': student.blood_group, 'house': student.house,
+            'blood_group': student.blood_group.name if student.blood_group_id else '',
+            'house': student.house.house_name if student.house_id else '',
             'father_name': student.father_name, 'mother_name': student.mother_name,
             'father_mobile': student.father_mobile,
             'photo': (request_scheme + student.photo.url) if student.photo else None,
-            'route_name': transport.route.name if transport else '',
-            'stop_name': transport.stop.name if transport else '',
-            'vehicle_no': transport.route.vehicle.bus_no if (transport and transport.route.vehicle) else '',
+            'route_name': transport.route.name if (transport and transport.route_id) else '',
+            'stop_name': transport.bus_stop.name if (transport and transport.bus_stop_id) else '',
+            'vehicle_no': transport.route.vehicle.bus_no if (transport and transport.route_id and transport.route.vehicle_id) else '',
             'generated_at': card.created_at,
         }
 
@@ -2267,7 +2278,7 @@ class MyClassmatesView(APIView):
             return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         classmates = Student.objects.filter(
-            status='active', class_name=me.class_name, section=me.section, session=me.session,
+            is_shown='YES', class_id=me.class_id_id, sec_id=me.sec_id_id, session=me.session,
         ).order_by('roll_no', 'student_name')
 
         resolved_class, resolved_section = resolve_student_class_section(me)
@@ -2289,21 +2300,21 @@ class MyTransportView(APIView):
     permission_classes = [IsStudent]
 
     def get(self, request):
-        from apps.transport.models import StudentTransport
+        from apps.fees.models import StudentFeeDetail
 
-        t = StudentTransport.objects.filter(
-            student_id=request.user.student_id, status='active',
-        ).select_related('route', 'stop', 'route__vehicle').first()
+        t = StudentFeeDetail.objects.filter(
+            stu_id=request.user.student_id, is_transport='YES',
+        ).select_related('route', 'bus_stop', 'route__vehicle').first()
 
-        if t is None:
+        if t is None or not t.route_id or not t.bus_stop_id:
             return Response({'transport': None})
 
         vehicle = t.route.vehicle
         return Response({'transport': {
             'route_name': t.route.name, 'route_code': t.route.code,
-            'stop_name': t.stop.name, 'monthly_fee': float(t.stop.monthly_fee),
-            'pickup_time': t.stop.pickup_time, 'drop_time': t.stop.drop_time,
-            'start_date': t.start_date,
+            'stop_name': t.bus_stop.name, 'monthly_fee': float(t.bus_stop.monthly_fee),
+            'pickup_time': t.bus_stop.pickup_time, 'drop_time': t.bus_stop.drop_time,
+            'start_date': None,
             'vehicle_no': vehicle.bus_no if vehicle else '',
             'vehicle_type': vehicle.get_vehicle_type_display() if vehicle else '',
             'driver_name': vehicle.driver_name if vehicle else '',
@@ -2326,11 +2337,8 @@ class MyTeachersView(APIView):
         if me is None:
             return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        try:
-            class_id = int(me.class_name)
-            section_id = int(me.section)
-        except (TypeError, ValueError):
-            class_id = section_id = None
+        class_id = me.class_id_id
+        section_id = me.sec_id_id
 
         request_scheme = request.build_absolute_uri('/')[:-1]
 
@@ -2418,10 +2426,8 @@ class AdmitCardStudentListView(APIView):
         session = params.get('session') or current_session_year()
         defaulter_filter = (params.get('defaulter_filter') or 'all').strip().lower()
 
-        # Student.class_name/section store ClassMaster id / SectionMaster id
-        # (not ClassSectionMaster id) — see resolve_student_class_section.
         students = Student.objects.filter(
-            status='active', class_name=str(class_id), section=str(class_section.section_master_id),
+            is_shown='YES', class_id=class_id, sec_id=class_section.section_master_id,
         )
         if session:
             students = students.filter(session=session)
@@ -2513,13 +2519,12 @@ class AdmitCardGenerateView(APIView):
         students = Student.objects.filter(id__in=student_ids)
         created = []
         for student in students:
-            resolved_class, resolved_section = resolve_student_class_section(student)
             created.append(AdmitCard(
                 stu_id=student.id,
                 admission_no=student.admission_no,
                 student_name=student.student_name,
-                class_name=resolved_class,
-                section=resolved_section,
+                class_id_id=student.class_id_id,
+                sec_id_id=student.sec_id_id,
                 session=student.session,
                 test_name=test_name,
                 datesheet=datesheet,
@@ -2632,7 +2637,7 @@ class DynamicStudentReportView(APIView):
         'father_mobile', 'mother_mobile',
         'father_email', 'mother_email',
         'class_name', 'section', 'type', 'session',
-        'admission_date', 'status', 'house', 'blood_group',
+        'admission_date', 'is_shown', 'tc_issue', 'house', 'blood_group',
         'group', 'branch', 'shift',
     ]
     # Fields that can be edited via PATCH
@@ -2640,20 +2645,31 @@ class DynamicStudentReportView(APIView):
         'roll_no', 'student_name', 'father_name', 'mother_name',
         'date_of_birth', 'gender', 'father_mobile', 'mother_mobile',
         'father_email', 'mother_email', 'type',
-        'admission_date', 'status', 'house', 'blood_group',
+        'admission_date', 'is_shown', 'tc_issue', 'house', 'blood_group',
         'group', 'branch', 'shift',
     }
+    # house/blood_group are now FK columns (HouseMaster/BloodGroupMaster ids)
+    # — PATCH values for these must be written via the _id accessor, not
+    # assigned directly to the descriptor (which requires a model instance).
+    FK_EDITABLE_FIELDS = {'house', 'blood_group'}
+
+    # Public field identifiers (used in `fields=`, ALLOWED_FIELDS, and the
+    # response row keys) are kept as class_name/section for frontend
+    # compatibility, even though they now query the real class_id/sec_id FK
+    # columns — this table maps one to the other. house/blood_group are also
+    # now FK columns, but `.values('house')`/`.values('blood_group')` already
+    # return the raw id under that same key name, so no mapping is needed
+    # for them here.
+    FIELD_TO_DB_COLUMN = {'class_name': 'class_id', 'section': 'sec_id'}
 
     def get(self, request):
         from apps.masters.models import Student, ClassMaster, SectionMaster
 
         params        = request.query_params
         session       = params.get('session') or current_session_year()
-        # Frontend sends ClassMaster.id / SectionMaster.id because Student
-        # stores these as raw IDs, not display names.
-        class_id      = params.get('class_name', '').strip()
-        section_id    = params.get('section', '').strip()
-        status_filter = params.get('status', 'active').strip()
+        class_id      = params.get('class_id', '').strip()
+        section_id    = params.get('section_id', '').strip()
+        is_shown_filter = params.get('is_shown', 'YES').strip()
         search        = params.get('search', '').strip()
         fields_param  = params.get('fields', '')
 
@@ -2665,28 +2681,34 @@ class DynamicStudentReportView(APIView):
 
         qs = Student.objects.filter(session=session)
         if class_id:
-            qs = qs.filter(class_name=class_id)   # stored as ID string
+            qs = qs.filter(class_id=class_id)
         if section_id:
-            qs = qs.filter(section=section_id)     # stored as ID string
-        if status_filter:
-            qs = qs.filter(status=status_filter)
+            qs = qs.filter(sec_id=section_id)
+        if is_shown_filter:
+            qs = qs.filter(is_shown=is_shown_filter)
         if search:
             qs = qs.filter(
                 Q(student_name__icontains=search) | Q(admission_no__icontains=search)
             )
 
-        data = list(qs.values(*requested).order_by('student_name')[:2000])
+        db_fields = [self.FIELD_TO_DB_COLUMN.get(f, f) for f in requested]
+        data = list(qs.values(*db_fields).order_by('student_name')[:2000])
 
-        # Resolve numeric class_name / section IDs → display names so the
-        # frontend table shows "Class 7" instead of "7".
+        # Resolve class_id/sec_id -> display names, and rename those two keys
+        # back to the public class_name/section names in each row dict.
+        # house/blood_group stay as raw ids (like class_id/sec_id do
+        # internally) since they're editable fields — the frontend resolves
+        # id -> display name itself (it already loads HouseMaster/
+        # BloodGroupMaster for the edit dropdowns) so the edit control can
+        # keep working with the same id it displays.
         if data:
-            class_map   = {str(c.id): c.class_name for c in ClassMaster.objects.all()}
-            section_map = {str(s.id): s.section    for s in SectionMaster.objects.all()}
+            class_map   = {c.id: c.class_name for c in ClassMaster.objects.all()}
+            section_map = {s.id: s.section    for s in SectionMaster.objects.all()}
             for row in data:
-                if 'class_name' in row:
-                    row['class_name'] = class_map.get(str(row['class_name']), row['class_name'])
-                if 'section' in row:
-                    row['section'] = section_map.get(str(row['section']), row['section'])
+                if 'class_id' in row:
+                    row['class_name'] = class_map.get(row.pop('class_id'), '')
+                if 'sec_id' in row:
+                    row['section'] = section_map.get(row.pop('sec_id'), '')
 
         return Response({
             'count': len(data),
@@ -2706,9 +2728,15 @@ class DynamicStudentReportView(APIView):
         updates = {k: v for k, v in request.data.items() if k in self.EDITABLE_FIELDS}
         if not updates:
             return Response({'detail': 'No editable fields provided.'}, status=status.HTTP_400_BAD_REQUEST)
+        update_fields = []
         for k, v in updates.items():
-            setattr(student, k, v)
-        student.save(update_fields=list(updates.keys()))
+            if k in self.FK_EDITABLE_FIELDS:
+                setattr(student, f'{k}_id', v or None)
+                update_fields.append(f'{k}_id')
+            else:
+                setattr(student, k, v)
+                update_fields.append(k)
+        student.save(update_fields=update_fields)
         return Response({'success': True, 'updated': updates})
 
 
@@ -2725,70 +2753,79 @@ MONTH_FULL_FIELD = {
 }
 
 
-def get_class_master_for_student(student):
-    """Resolve a Student's ClassMaster row. `class_name` stores the
-    ClassMaster id for students approved after the id-based refactor (see
-    ApproveAdmissionView) — older rows still hold the class's display name,
-    so fall back to a name match."""
-    from apps.masters.models import ClassMaster
-
-    class_master = None
-    if str(student.class_name).isdigit():
-        class_master = ClassMaster.objects.filter(id=student.class_name).first()
-    if class_master is None:
-        class_master = ClassMaster.objects.filter(class_name=student.class_name).first()
-    return class_master
-
-
-def get_section_master_for_student(student):
-    """Resolve a Student's SectionMaster row. `section` stores the
-    SectionMaster id directly (not a ClassSectionMaster id — that table only
-    maps "which sections exist for a class", it doesn't identify a specific
-    student's section). Older rows may hold the literal section letter
-    instead, so fall back to a name match."""
-    from apps.masters.models import SectionMaster
-
-    section_master = None
-    if str(student.section).isdigit():
-        section_master = SectionMaster.objects.filter(id=student.section).first()
-    if section_master is None:
-        section_master = SectionMaster.objects.filter(section=student.section).first()
-    return section_master
-
-
 def resolve_student_class_section(student):
-    """Display-ready (class_name, section_name) for a student, resolved via
-    ClassMaster/SectionMaster — never the raw stored id/legacy text."""
-    class_master = get_class_master_for_student(student)
-    section_master = get_section_master_for_student(student)
-    return (
-        class_master.class_name if class_master else student.class_name,
-        section_master.section if section_master else student.section,
-    )
+    """Display-ready (class_name, section_name) for a student.
+
+    class_id/sec_id are real ForeignKeys now (previously a duck-typed
+    CharField that held either a ClassMaster/SectionMaster id-as-string or
+    legacy display text, resolved via a pair of dual-mode lookup helpers —
+    removed in this change along with the ambiguity they existed to paper
+    over). Kept as a function, not inlined at each of its ~50 call sites,
+    since every caller wants the exact same (class_name, section_name) pair
+    and this keeps them all working unchanged."""
+    return (student.class_id.class_name, student.sec_id.section)
 
 
-def get_class_fee_amounts(class_master, session):
-    """Ordered FeeAmount rows for a class+session — this order IS the
+def get_class_fee_amounts(class_master, session, type='new'):
+    """Ordered per-head fee rows for a class+session — this order IS the
     head_number convention used throughout (head_number = 1-based position
     in this list), matching how ApproveAdmissionView originally populated
     StudentFeeDetail.
 
-    Only heads that are still part of that session's Fee Heads (FeeHead)
-    configuration are included. FeeAmount rows are keyed by head_name text,
-    so editing Fee Heads (e.g. removing a head) leaves the old FeeAmount
-    rows behind in the DB — without this filter those orphaned rows would
-    silently reappear as phantom fee heads on student bills."""
+    FeeAmount now stores one row per class+type+session in wide format
+    (head1_apr..head20_mar, matching StudentFeeDetail's convention) rather
+    than one row per head. This unpacks that wide row into the ordered
+    list-of-per-head-pseudo-rows shape the rest of this module already
+    expects (`.head_name` + full month-name attributes), positioned
+    against that session's Fee Heads (FeeHead) — a head slot with no name
+    configured there is skipped, so removing a head from Fee Heads doesn't
+    leave a phantom entry behind.
+
+    `type` is normalized to FeeAmount's upper-case convention ('OLD'/'NEW')
+    regardless of case — callers pass Student.type/AdmissionQuery.type
+    ('old'/'new', lowercase) straight through without needing to know that
+    FeeAmount stores it differently."""
     if not class_master:
         return []
-    qs = FeeAmount.objects.filter(class_id=class_master.id, session=session, type='new').order_by('id')
+    fee_row = FeeAmount.objects.filter(class_id=class_master.id, session=session, type=normalize_fee_type(type)).first()
+    if not fee_row:
+        return []
     fee_head = FeeHead.objects.filter(session=session).first()
-    if fee_head:
-        valid_heads = {getattr(fee_head, f'head{i}') for i in range(1, 21) if getattr(fee_head, f'head{i}')}
-        qs = qs.filter(head_name__in=valid_heads)
-    return list(qs[:20])
+    if not fee_head:
+        return []
+    result = []
+    for i in range(1, 21):
+        name = getattr(fee_head, f'head{i}')
+        if not name:
+            continue
+        result.append(SimpleNamespace(
+            head_name=name,
+            april=getattr(fee_row, f'head{i}_apr'),
+            may=getattr(fee_row, f'head{i}_may'),
+            june=getattr(fee_row, f'head{i}_jun'),
+            july=getattr(fee_row, f'head{i}_jul'),
+            august=getattr(fee_row, f'head{i}_aug'),
+            september=getattr(fee_row, f'head{i}_sep'),
+            october=getattr(fee_row, f'head{i}_oct'),
+            november=getattr(fee_row, f'head{i}_nov'),
+            december=getattr(fee_row, f'head{i}_dec'),
+            january=getattr(fee_row, f'head{i}_jan'),
+            february=getattr(fee_row, f'head{i}_feb'),
+            march=getattr(fee_row, f'head{i}_mar'),
+        ))
+        if len(result) == 20:
+            break
+    return result
 
 
 TRANSPORT_HEAD_NUMBER = -1  # sentinel head_number for the dedicated tp_{month} columns
+
+
+def head_number_to_name(head_no):
+    """Numeric head_number (idx, or TRANSPORT_HEAD_NUMBER) -> the string key
+    StudentFeeHeadMonthDiscount.head_name stores ('head1'..'head20', or
+    'transport')."""
+    return 'transport' if int(head_no) == TRANSPORT_HEAD_NUMBER else f'head{head_no}'
 
 
 def get_student_monthly_breakdown(student, months=None):
@@ -2808,12 +2845,15 @@ def get_student_monthly_breakdown(student, months=None):
     Transport has been used) — it doesn't depend on a class fee structure
     existing at all.
     """
-    class_master = get_class_master_for_student(student)
+    class_master = student.class_id
     fee_amounts = get_class_fee_amounts(class_master, student.session)
     detail = StudentFeeDetail.objects.filter(stu_id=student.id, session=student.session).first()
 
+    # Keyed by (head_name string, month) — StudentFeeHeadMonthDiscount.head_name
+    # is 'head1'..'head20' or 'transport'; translated to/from the numeric
+    # head_number (idx / TRANSPORT_HEAD_NUMBER) used elsewhere in this function.
     discount_map = {
-        (d.head_number, d.month): float(d.discount_amount)
+        (d.head_name, d.month): float(d.discount_amount)
         for d in StudentFeeHeadMonthDiscount.objects.filter(stu_id=student.id, session=student.session)
     }
 
@@ -2839,7 +2879,7 @@ def get_student_monthly_breakdown(student, months=None):
         annual_due = annual_discount = annual_paid = 0.0
         for m in MONTH_COLUMNS:
             due = float(getattr(detail, f'head{idx}_{m}', 0) or 0) if detail else 0.0
-            discount = discount_map.get((idx, m), 0.0)
+            discount = discount_map.get((f'head{idx}', m), 0.0)
             paid = paid_map.get((idx, m), 0.0)
             balance = max(0.0, due - discount - paid)
             annual_due += due
@@ -2869,7 +2909,7 @@ def get_student_monthly_breakdown(student, months=None):
     tp_annual_due = tp_annual_discount = tp_annual_paid = 0.0
     for m in MONTH_COLUMNS:
         due = float(getattr(detail, f'tp_{m}', 0) or 0) if detail else 0.0
-        discount = discount_map.get((TRANSPORT_HEAD_NUMBER, m), 0.0)
+        discount = discount_map.get(('transport', m), 0.0)
         paid = tp_paid_map.get(m, 0.0)
         balance = max(0.0, due - discount - paid)
         tp_annual_due += due
@@ -2904,6 +2944,77 @@ def get_student_monthly_breakdown(student, months=None):
     }
 
 
+class ReapplyFeeStructureView(APIView):
+    """Re-apply the student's CLASS fee structure to their StudentFeeDetail
+    head columns (head1_apr..head20_mar), and wipe all of that student's
+    per-month discounts — EXCEPT transport. Transport dues (tp_ columns) and
+    transport discounts are left completely untouched (fee_data never contains
+    tp_ keys, and the discount delete excludes head_name='transport')."""
+    permission_classes = [IsSchoolStaff]
+
+    MONTHS_MAP = {
+        'april': 'apr', 'may': 'may', 'june': 'jun', 'july': 'jul',
+        'august': 'aug', 'september': 'sep', 'october': 'oct', 'november': 'nov',
+        'december': 'dec', 'january': 'jan', 'february': 'feb', 'march': 'mar',
+    }
+
+    def _resolve_fee_amounts(self, student):
+        # Same 3-step fallback as the apply_fee_structure command.
+        if student.class_id_id is None:
+            return []
+        r = get_class_fee_amounts(student.class_id, student.session, type=student.type)
+        if r:
+            return r
+        latest = FeeAmount.objects.filter(class_id=student.class_id_id, type=normalize_fee_type(student.type)).order_by('-session').first()
+        if latest:
+            r = get_class_fee_amounts(student.class_id, latest.session, type=student.type)
+            if r:
+                return r
+        latest = FeeAmount.objects.filter(class_id=student.class_id_id).order_by('-session').first()
+        if latest:
+            r = get_class_fee_amounts(student.class_id, latest.session, type=latest.type)
+            if r:
+                return r
+        return []
+
+    def post(self, request, student_id):
+        from decimal import Decimal
+        from django.db import transaction
+        from apps.masters.models import Student
+
+        student = Student.objects.filter(id=student_id).first()
+        if student is None:
+            return Response({'detail': 'Student not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        fee_amounts = self._resolve_fee_amounts(student)
+        if not fee_amounts:
+            return Response({'detail': "No fee structure is configured for this student's class."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        # Zero every head slot first, then fill from the class structure. tp_
+        # (transport) columns are never keyed here, so they survive untouched.
+        fee_data = {
+            f'head{h}_{ab}': Decimal('0')
+            for h in range(1, 21) for ab in self.MONTHS_MAP.values()
+        }
+        for head_no, fee in enumerate(fee_amounts[:20], start=1):
+            for month_full, ab in self.MONTHS_MAP.items():
+                fee_data[f'head{head_no}_{ab}'] = getattr(fee, month_full, 0) or Decimal('0')
+
+        with transaction.atomic():
+            StudentFeeDetail.objects.update_or_create(
+                stu_id=student.id, defaults={'session': student.session, **fee_data},
+            )
+            # Wipe ALL discounts for this student (transport discount included).
+            # Transport DUES (tp_ columns) are untouched — fee_data has no tp_ keys.
+            deleted, _ = StudentFeeHeadMonthDiscount.objects.filter(stu_id=student.id).delete()
+
+        return Response({
+            'detail': f'Class fee structure re-applied · {deleted} discount(s) removed · transport fee unchanged.',
+            'discounts_deleted': deleted,
+        })
+
+
 class StudentProfileView(APIView):
     """Get complete student profile with the full yearly month-wise fee
     structure (due/discount/paid/balance per head per month) and transport
@@ -2912,7 +3023,7 @@ class StudentProfileView(APIView):
 
     def get(self, request, student_id):
         from apps.masters.models import Student
-        from apps.transport.models import StudentTransport
+        from apps.fees.models import StudentFeeDetail
 
         try:
             student = Student.objects.get(id=student_id)
@@ -2943,13 +3054,13 @@ class StudentProfileView(APIView):
             'type': student.type,
             'session': student.session,
             'admission_date': student.admission_date,
-            'status': student.status,
+            'is_shown': student.is_shown,
             'tc_issue': student.tc_issue,
             'username': student.username,
             'password': student.password,
         }
 
-        if student.tc_issue == 'yes':
+        if student.tc_issue == 'YES':
             from apps.masters.models import TransferCertificate
             tc = TransferCertificate.objects.filter(stu_id=student.id).first()
             profile['tc_issue_date'] = tc.issue_date if tc else None
@@ -2963,19 +3074,21 @@ class StudentProfileView(APIView):
         profile['total_paid'] = breakdown['total_paid']
         profile['total_balance'] = breakdown['total_balance']
 
-        transport = StudentTransport.objects.filter(
-            student_id=student.id, session_year=student.session, status='active'
-        ).select_related('route', 'stop').first()
+        transport = StudentFeeDetail.objects.filter(
+            stu_id=student.id, session=student.session, is_transport='YES'
+        ).select_related('route', 'bus_stop', 'vehicle').first()
         profile['transport'] = None
-        if transport:
+        if transport and transport.route_id and transport.bus_stop_id:
             profile['transport'] = {
                 'id': transport.id,
                 'route_id': transport.route_id,
                 'route_name': transport.route.name,
-                'stop_id': transport.stop_id,
-                'stop_name': transport.stop.name,
-                'monthly_fee': float(transport.stop.monthly_fee),
-                'start_date': transport.start_date,
+                'stop_id': transport.bus_stop_id,
+                'stop_name': transport.bus_stop.name,
+                'vehicle_id': transport.vehicle_id,
+                'bus_no': transport.vehicle.bus_no if transport.vehicle_id else '',
+                'monthly_fee': float(transport.bus_stop.monthly_fee),
+                'start_date': None,
             }
 
         payment_history = FeePaid.objects.filter(
@@ -3150,7 +3263,7 @@ class PayStudentFeeView(APIView):
         for month, head_map in per_month_discounts.items():
             for head_no, disc in head_map.items():
                 StudentFeeHeadMonthDiscount.objects.update_or_create(
-                    stu_id=student.id, head_number=head_no, month=month, session=student.session,
+                    stu_id=student.id, head_name=head_number_to_name(head_no), month=month, session=student.session,
                     defaults={
                         'discount_amount': disc, 'actual_amount': due_lookup.get((head_no, month), 0),
                         'created_by': request.user.id, 'remarks': remarks,
@@ -3335,8 +3448,8 @@ class StudentDetailUpdateView(APIView):
         except Student.DoesNotExist:
             return Response({'detail': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        new_class_name = request.data.get('class_name')
-        class_changed = new_class_name is not None and str(new_class_name) != str(student.class_name)
+        new_class_id = request.data.get('class_id')
+        class_changed = new_class_id is not None and str(new_class_id) != str(student.class_id_id)
         effective_month = request.data.get('effective_month')
 
         if class_changed:
@@ -3372,7 +3485,7 @@ class StudentDetailUpdateView(APIView):
         })
 
     def _apply_class_change_fee_split(self, student, effective_month):
-        class_master = get_class_master_for_student(student)
+        class_master = student.class_id
         fee_amounts = get_class_fee_amounts(class_master, student.session)
         if not fee_amounts:
             return 0
@@ -3402,7 +3515,7 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
         student_id = self.request.query_params.get('student_id')
         if student_id:
             qs = qs.filter(stu_id=student_id)
-        return qs.order_by('head_number', 'month')
+        return qs.order_by('head_name', 'month')
 
     def post(self, request):
         from apps.masters.models import Student
@@ -3464,7 +3577,6 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
             return Response({'detail': 'Validation failed', 'errors': errors}, status=status.HTTP_400_BAD_REQUEST)
 
         if mode == 'approval':
-            resolved_class, resolved_section = resolve_student_class_section(student)
             request_rows = [
                 {
                     'head_number': head_no, 'head_name': head_name_by_number.get(head_no, f'head{head_no}'),
@@ -3477,8 +3589,8 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
                 stu_id=student.id,
                 student_name=student.student_name,
                 admission_no=student.admission_no,
-                class_name=resolved_class,
-                section=resolved_section,
+                class_id_id=student.class_id_id,
+                sec_id_id=student.sec_id_id,
                 session=student.session,
                 category_id=request.data.get('category_id') or None,
                 category_name=request.data.get('category_name', ''),
@@ -3497,7 +3609,7 @@ class StudentFeeHeadMonthDiscountView(generics.ListAPIView):
         results = []
         for head_no, month, disc, remarks in saved:
             obj, _ = StudentFeeHeadMonthDiscount.objects.update_or_create(
-                stu_id=student.id, head_number=head_no, month=month, session=student.session,
+                stu_id=student.id, head_name=head_number_to_name(head_no), month=month, session=student.session,
                 defaults={
                     'discount_amount': disc, 'actual_amount': due_lookup.get((head_no, month), 0),
                     'remarks': remarks, 'category_name': category_name, 'created_by': request.user.id,
@@ -3517,8 +3629,8 @@ def _serialize_discount_approval(a):
         'stu_id': a.stu_id,
         'student_name': a.student_name,
         'admission_no': a.admission_no,
-        'class_name': a.class_name,
-        'section': a.section,
+        'class_name': a.class_id.class_name if a.class_id_id else None,
+        'section': a.sec_id.section if a.sec_id_id else None,
         'session': a.session,
         'category_id': a.category_id,
         'category_name': a.category_name,
@@ -3546,7 +3658,7 @@ class DiscountApprovalListView(APIView):
     def get(self, request):
         from .models import DiscountApprovalRequest
 
-        qs = DiscountApprovalRequest.objects.all()
+        qs = DiscountApprovalRequest.objects.select_related('class_id', 'sec_id')
         status_filter = request.query_params.get('status')
         if status_filter and status_filter != 'all':
             qs = qs.filter(status=status_filter)
@@ -3615,7 +3727,7 @@ class DiscountApprovalActionView(APIView):
             if disc < float(row['discount_amount']) - 0.01:
                 adjusted.append(f"{row['head_name']} ({row['month_name']}): reduced to ₹{disc:.2f} (balance changed since request)")
             StudentFeeHeadMonthDiscount.objects.update_or_create(
-                stu_id=student.id, head_number=head_no, month=month, session=student.session,
+                stu_id=student.id, head_name=head_number_to_name(head_no), month=month, session=student.session,
                 defaults={
                     'discount_amount': disc, 'actual_amount': due_lookup.get((head_no, month), 0),
                     'remarks': approval.request_remarks, 'category_name': approval.category_name or '',
@@ -3663,7 +3775,7 @@ class DiscountReportView(APIView):
         stu_ids = {r.stu_id for r in qs}
         students = {s.id: s for s in Student.objects.filter(id__in=stu_ids)}
 
-        class_filter = params.get('class_name')
+        class_filter = params.get('class_id')
         search = (params.get('search') or '').strip().lower()
 
         breakdown_cache = {}
@@ -3672,7 +3784,7 @@ class DiscountReportView(APIView):
             student = students.get(r.stu_id)
             if not student:
                 continue
-            if class_filter and student.class_name != class_filter:
+            if class_filter and str(student.class_id_id) != str(class_filter):
                 continue
             if search and search not in student.student_name.lower() and search not in student.admission_no.lower():
                 continue
@@ -3680,11 +3792,12 @@ class DiscountReportView(APIView):
             if student.id not in breakdown_cache:
                 breakdown_cache[student.id] = get_student_monthly_breakdown(student)
             bd = breakdown_cache[student.id]
-            if r.head_number == TRANSPORT_HEAD_NUMBER:
+            if r.head_name == 'transport':
                 head_name = 'Transport'
             else:
-                head = next((h for h in bd['fee_structure'] if h['head_number'] == r.head_number), None)
-                head_name = head['head_name'] if head else f'Head {r.head_number}'
+                head_no = int(r.head_name.replace('head', ''))
+                head = next((h for h in bd['fee_structure'] if h['head_number'] == head_no), None)
+                head_name = head['head_name'] if head else r.head_name
             resolved_class, resolved_section = resolve_student_class_section(student)
 
             rows.append({
@@ -3826,7 +3939,7 @@ def _serialize_tc(tc):
 
 class TcIssuedReportView(APIView):
     """Students > TC Issued report — every student whose Transfer
-    Certificate has been issued (Student.tc_issue='yes'), with full student
+    Certificate has been issued (Student.tc_issue='YES'), with full student
     details plus the TC's own issue_date/reason/sl_no where generated via
     the Transfer Certificate module (a student could in principle have
     tc_issue flipped without a TransferCertificate row if ever set another
@@ -3837,11 +3950,11 @@ class TcIssuedReportView(APIView):
         from apps.masters.models import Student, TransferCertificate
 
         params = request.query_params
-        students = Student.objects.filter(tc_issue='yes')
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        students = Student.objects.filter(tc_issue='YES')
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -3925,9 +4038,10 @@ class TransferCertificateView(APIView):
             form opens ready-to-review rather than blank).
     POST -> generates/updates (upserts) the TC — re-postable any number of
             times to edit after generation, per spec. On first generate it
-            flips Student.tc_issue='yes', is_shown='NO', status='tc_issued'
-            (kept in sync with the existing STATUS_CHOICES 'tc_issued' entry
-            so active-student filters elsewhere in the app stay correct)."""
+            flips Student.tc_issue='YES', is_shown='NO' — TC-issued students
+            are excluded from is_shown='YES' active-roster filters, but
+            explicitly re-included by tc_issue='YES' wherever they should
+            still surface (e.g. StudentsByClassView, TcIssuedReportView)."""
     permission_classes = [IsSchoolAdmin]
 
     def get(self, request, student_id):
@@ -3988,10 +4102,9 @@ class TransferCertificateView(APIView):
             stu_id=student_id, defaults={**defaults, 'generated_by': request.user.id},
         )
 
-        student.tc_issue = 'yes'
+        student.tc_issue = 'YES'
         student.is_shown = 'NO'
-        student.status = 'tc_issued'
-        student.save(update_fields=['tc_issue', 'is_shown', 'status', 'updated_at'])
+        student.save(update_fields=['tc_issue', 'is_shown', 'updated_at'])
 
         return Response(_serialize_tc(tc), status=status.HTTP_201_CREATED)
 
@@ -4203,13 +4316,13 @@ class FeeSummaryView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('type'):
             students = students.filter(type=params['type'])
         if params.get('search'):
@@ -4274,13 +4387,13 @@ class HeadwiseCollectionReportView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -4316,17 +4429,20 @@ class HeadwiseCollectionReportView(APIView):
 
 
 class FeeHeadNamesView(APIView):
-    """Distinct fee head names available for the current session — powers
+    """Distinct fee head names configured for the current session — powers
     the Head filter dropdown on Fee Summary. Always includes 'Transport'
-    since it's a dedicated column independent of any class's FeeAmount rows."""
+    since it's a dedicated column independent of any class's FeeAmount row.
+    Head names live in FeeHead (head1..head20), not FeeAmount, now that
+    FeeAmount is one wide row per class+type+session rather than one row
+    per head."""
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
         session = request.query_params.get('session') or current_session_year()
-        qs = FeeAmount.objects.filter(type='new')
-        if session:
-            qs = qs.filter(session=session)
-        names = sorted({n for n in qs.values_list('head_name', flat=True).distinct() if n})
+        fee_head = FeeHead.objects.filter(session=session).first() if session else None
+        names = []
+        if fee_head:
+            names = sorted({getattr(fee_head, f'head{i}') for i in range(1, 21) if getattr(fee_head, f'head{i}')})
         if 'Transport' not in names:
             names.append('Transport')
         return Response(names)
@@ -4345,13 +4461,13 @@ class PeriodDefaulterView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -4424,9 +4540,9 @@ class TeacherDefaulterListView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active', class_name=str(class_id))
+        students = Student.objects.filter(is_shown='YES', class_id=class_id)
         if section_id is not None:
-            students = students.filter(section=str(section_id))
+            students = students.filter(sec_id=section_id)
         if session:
             students = students.filter(session=session)
 
@@ -4517,13 +4633,13 @@ class DateWiseDefaulterView(APIView):
         if not months_in_range:
             return Response({'months': [], 'results': []})
 
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -4592,13 +4708,13 @@ class StudentLedgerListView(APIView):
 
         params = request.query_params
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
         if params.get('search'):
             search = params['search']
             students = students.filter(
@@ -4749,13 +4865,13 @@ class FeeBillStudentsView(APIView):
             return Response({'detail': 'A valid month is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         session = params.get('session') or current_session_year()
-        students = Student.objects.filter(status='active')
+        students = Student.objects.filter(is_shown='YES')
         if session:
             students = students.filter(session=session)
-        if params.get('class_name'):
-            students = students.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students = students.filter(section=params['section'])
+        if params.get('class_id'):
+            students = students.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students = students.filter(sec_id=params['section_id'])
 
         results = []
         for student in students.order_by('student_name')[:500]:
@@ -4828,7 +4944,7 @@ class FeeTransactionView(generics.ListAPIView):
         student_ids = list(qs.filter(type='REGULAR').values_list('stu_id', flat=True).distinct())
         query_ids = list(qs.filter(type='EXTRA').values_list('stu_id', flat=True).distinct())
         students = {s.id: s for s in Student.objects.filter(id__in=student_ids)}
-        queries = {q.id: q for q in AdmissionQuery.objects.filter(id__in=query_ids)}
+        queries = {q.id: q for q in AdmissionQuery.objects.filter(id__in=query_ids).select_related('class_id')}
 
         search = request.query_params.get('search', '').strip().lower()
         rows = []
@@ -4842,7 +4958,7 @@ class FeeTransactionView(generics.ListAPIView):
                 query = queries.get(p.stu_id)
                 name = query.student_name if query else '—'
                 admission_no = ''
-                resolved_class, resolved_section = (query.class_name, '') if query else ('', '')
+                resolved_class, resolved_section = (query.class_id.class_name, '') if query else ('', '')
 
             if search and search not in name.lower() and search not in admission_no.lower():
                 continue
@@ -4914,7 +5030,7 @@ class FeeDashboardView(APIView):
             cal_month, yr_off = MONTH_TO_CALENDAR[month_abbr]
             return date(session_start_year + yr_off, cal_month, DUE_DAY_OF_MONTH)
 
-        students_qs = Student.objects.filter(status='active')
+        students_qs = Student.objects.filter(is_shown='YES')
         if session:
             students_qs = students_qs.filter(session=session)
         students = list(students_qs.order_by('student_name')[:500])
@@ -5021,7 +5137,7 @@ class FeeDashboardView(APIView):
 
         receipts_qs = FeeReceipt.objects.all()
         if session:
-            receipts_qs = receipts_qs.filter(session_year=session)
+            receipts_qs = receipts_qs.filter(session=session)
         from datetime import timedelta
         tomorrow = today + timedelta(days=1)
         cheque_alerts = {
@@ -5166,7 +5282,7 @@ class RazorpayCreateOrderView(APIView):
             return Response({'detail': 'student_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            student = Student.objects.get(id=student_id, status='active')
+            student = Student.objects.get(id=student_id, is_shown='YES')
         except Student.DoesNotExist:
             return Response({'detail': 'Student not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -5236,8 +5352,8 @@ class RazorpayCreateOrderView(APIView):
             stu_id       = student.id,
             admission_no = student.admission_no,
             student_name = student.student_name,
-            class_name   = resolved_class,
-            section      = resolved_section,
+            class_id_id  = student.class_id_id,
+            sec_id_id    = student.sec_id_id,
             session      = session or '',
             month        = month_field_value,
             total_amount = total,
@@ -5370,7 +5486,7 @@ class FeePaidOnlineListView(APIView):
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
-        qs = FeePaidOnline.objects.all()
+        qs = FeePaidOnline.objects.select_related('class_id', 'sec_id')
         status_filter = request.query_params.get('status')
         search        = request.query_params.get('q', '').strip()
         if status_filter:
@@ -5386,8 +5502,8 @@ class FeePaidOnlineListView(APIView):
                 'stu_id':               o.stu_id,
                 'admission_no':         o.admission_no,
                 'student_name':         o.student_name,
-                'class_name':           o.class_name,
-                'section':              o.section,
+                'class_name':           o.class_id.class_name,
+                'section':              o.sec_id.section if o.sec_id_id else None,
                 'session':              o.session,
                 'month':                o.month,
                 'total_amount':         str(o.total_amount),

@@ -22,8 +22,8 @@ export default function NotUsingTransport() {
   })
 
   const params = {
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
   }
 
   const { data: rows = [], isLoading } = useQuery({

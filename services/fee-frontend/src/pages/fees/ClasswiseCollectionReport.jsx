@@ -24,8 +24,8 @@ export default function ClasswiseCollectionReport() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(fromDate && toDate && { from_date: fromDate, to_date: toDate }),
   }
 

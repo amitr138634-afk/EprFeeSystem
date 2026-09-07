@@ -23,6 +23,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     ROLE_CHOICES = [
         ('super_admin', 'Super Admin'),
         ('school_admin', 'School Admin'),
+        ('manager', 'Manager'),
         ('staff', 'Staff'),
         ('teacher', 'Teacher'),
     ]

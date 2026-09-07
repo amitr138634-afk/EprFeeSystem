@@ -230,8 +230,8 @@ export default function CreateSibling() {
   })
 
   const params = {
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 
@@ -242,8 +242,8 @@ export default function CreateSibling() {
 
   const generateMutation = useMutation({
     mutationFn: () => feeApi.generateSiblings({
-      ...(className && { class_name: className }),
-      ...(section && { section }),
+      ...(className && { class_id: className }),
+      ...(section && { section_id: section }),
     }),
     onSuccess: (res) => {
       toast.success(res.data.detail)

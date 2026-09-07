@@ -134,7 +134,8 @@ export const studentApi = {
   // Fee-backend tables
   classMasters:   (params) => api.get('/students/class-masters/', { params }),
   sectionMasters: (params) => api.get('/students/section-masters/', { params }),
-  
+  bloodGroups:    (params) => api.get('/students/blood-groups/', { params }),
+
   // ClassMaster/SectionMaster APIs (from fee-backend tables)
   classMasters:   (params) => api.get('/students/class-masters/', { params }),
   sectionMasters: (params) => api.get('/students/section-masters/', { params }),
@@ -166,6 +167,11 @@ export const staffApi = {
   createShift:       (data) => api.post('/staff/shifts/', data),
   updateShift:       (id, data) => api.patch(`/staff/shifts/${id}/`, data),
   deleteShift:       (id) => api.delete(`/staff/shifts/${id}/`),
+  shiftAssignments:       (params) => api.get('/staff/shift-assignments/', { params }),
+  createShiftAssignment:  (data) => api.post('/staff/shift-assignments/', data),
+  updateShiftAssignment:  (id, data) => api.patch(`/staff/shift-assignments/${id}/`, data),
+  deleteShiftAssignment:  (id) => api.delete(`/staff/shift-assignments/${id}/`),
+  bulkAssignShift:        (data) => api.post('/staff/shift-assignments/bulk/', data),
   leaveTypes:        () => api.get('/staff/leave-types/'),
   createLeaveType:   (data) => api.post('/staff/leave-types/', data),
   updateLeaveType:   (id, data) => api.patch(`/staff/leave-types/${id}/`, data),

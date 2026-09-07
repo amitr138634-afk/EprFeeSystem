@@ -30,13 +30,14 @@ const ALL_FIELDS = [
   { key: 'section',       label: 'Section' },
   { key: 'type',          label: 'Student Type' },
   { key: 'admission_date',label: 'Admission Date' },
-  { key: 'status',        label: 'Status' },
+  { key: 'is_shown',      label: 'Status' },
+  { key: 'tc_issue',      label: 'TC Issued' },
   { key: 'session',       label: 'Session' },
 ]
 
 const DEFAULT_FIELDS = [
   'admission_no', 'roll_no', 'student_name', 'father_name', 'father_mobile',
-  'gender', 'class_name', 'section', 'status',
+  'gender', 'class_name', 'section', 'is_shown',
 ]
 
 /* ── Field multi-select picker ────────────────────────────────────── */
@@ -110,11 +111,14 @@ function FieldPicker({ selected, onChange }) {
 }
 
 /* ── Cell display formatting ──────────────────────────────────────── */
-function displayValue(key, val) {
+function displayValue(key, val, houses, bloodGroups) {
   if (val === null || val === undefined || val === '') return '—'
   if (key === 'gender') return { M: 'Male', F: 'Female', O: 'Other' }[val] || val
-  if (key === 'status') return { active: 'Active', inactive: 'Inactive', tc_issued: 'TC Issued' }[val] || val
+  if (key === 'is_shown') return { YES: 'Active', NO: 'Inactive' }[val] || val
+  if (key === 'tc_issue') return { YES: 'Yes', NO: 'No' }[val] || val
   if (key === 'type')   return { new: 'New', old: 'Old' }[val] || val
+  if (key === 'house')  return (houses || []).find(h => String(h.id) === String(val))?.house_name || String(val)
+  if (key === 'blood_group') return (bloodGroups || []).find(b => String(b.id) === String(val))?.name || String(val)
   if (key === 'date_of_birth' || key === 'admission_date') {
     try { return new Date(val).toLocaleDateString('en-IN') } catch { return val }
   }
@@ -132,6 +136,8 @@ export default function StudentEditMaster() {
 
   const { data: classes  = [] } = useQuery({ queryKey: ['classes-edit-master'],  queryFn: () => masterApi.classes().then(listOf) })
   const { data: sections = [] } = useQuery({ queryKey: ['sections-edit-master'], queryFn: () => masterApi.getSectionMaster().then(listOf) })
+  const { data: houses = [] } = useQuery({ queryKey: ['houses-edit-master'], queryFn: () => masterApi.getHouseMaster().then(listOf) })
+  const { data: bloodGroups = [] } = useQuery({ queryKey: ['blood-groups-edit-master'], queryFn: () => masterApi.getBloodGroupMaster().then(listOf) })
 
   // No session param — the backend (same endpoint Dynamic Report uses)
   // defaults to the active session on its own when none is passed.
@@ -154,8 +160,8 @@ export default function StudentEditMaster() {
     if (!className) { toast.error('Please select a class'); return }
     if (selectedFields.length === 0) { toast.error('Please select at least one field'); return }
     setQueryParams({
-      class_name: className,
-      section: section || undefined,
+      class_id: className,
+      section_id: section || undefined,
       fields: ['id', ...selectedFields].join(','),
     })
     setGenerated(true)
@@ -263,7 +269,7 @@ export default function StudentEditMaster() {
                   <tr key={row.id}>
                     <td className="text-center text-gray-400">{i + 1}</td>
                     {orderedCols.map(f => (
-                      <td key={f.key} className="whitespace-nowrap">{displayValue(f.key, row[f.key])}</td>
+                      <td key={f.key} className="whitespace-nowrap">{displayValue(f.key, row[f.key], houses, bloodGroups)}</td>
                     ))}
                   </tr>
                 ))}

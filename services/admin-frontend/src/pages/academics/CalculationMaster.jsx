@@ -64,7 +64,7 @@ export default function CalculationMaster() {
                   <tr key={e.id}>
                     <td className="font-medium text-gray-800">{e.name}</td>
                     <td className="text-gray-500 font-mono">{e.code}</td>
-                    <td className="text-gray-500">{e.session_year}</td>
+                    <td className="text-gray-500">{e.session}</td>
                     <td>
                       <input
                         type="number" step="0.01" min="0" max="100"

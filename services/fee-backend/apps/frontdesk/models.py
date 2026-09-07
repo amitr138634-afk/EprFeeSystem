@@ -29,8 +29,8 @@ class ShortLeave(models.Model):
 
     student_id = models.IntegerField()
     student_name = models.CharField(max_length=200)
-    class_name = models.CharField(max_length=50)
-    section_name = models.CharField(max_length=10)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='short_leaves')
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='short_leaves')
     reason = models.TextField()
     from_time = models.TimeField()
     to_time = models.TimeField(null=True, blank=True)
@@ -57,8 +57,8 @@ class HalfDayRecord(models.Model):
     student_id = models.IntegerField()
     admission_no = models.CharField(max_length=20)
     student_name = models.CharField(max_length=200)
-    class_name = models.CharField(max_length=50)
-    section_name = models.CharField(max_length=10, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='half_day_records')
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='half_day_records', null=True, blank=True)
 
     taken_by = models.CharField(max_length=10, choices=TAKEN_BY_CHOICES)
     person_name = models.CharField(max_length=200)
@@ -107,8 +107,8 @@ class HalfDayRequest(models.Model):
     student_id = models.IntegerField(db_index=True)
     admission_no = models.CharField(max_length=20, blank=True)
     student_name = models.CharField(max_length=200, blank=True)
-    class_name = models.CharField(max_length=50, blank=True)
-    section_name = models.CharField(max_length=10, blank=True)
+    class_id = models.ForeignKey('masters.ClassMaster', on_delete=models.PROTECT, related_name='half_day_requests', null=True, blank=True)
+    sec_id = models.ForeignKey('masters.SectionMaster', on_delete=models.PROTECT, related_name='half_day_requests', null=True, blank=True)
 
     request_date = models.DateField()
     leave_time = models.TimeField(null=True, blank=True)  # intended leave time, student's estimate

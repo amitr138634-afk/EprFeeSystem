@@ -165,10 +165,10 @@ class HalfDayRecordListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(leave_date__range=[params['from_date'], params['to_date']])
         elif params.get('date'):
             qs = qs.filter(leave_date=params['date'])
-        if params.get('class_name'):
-            qs = qs.filter(class_name=params['class_name'])
-        if params.get('section_name'):
-            qs = qs.filter(section_name=params['section_name'])
+        if params.get('class_id'):
+            qs = qs.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            qs = qs.filter(sec_id=params['section_id'])
         if params.get('taken_by'):
             qs = qs.filter(taken_by=params['taken_by'])
         if params.get('return_status'):
@@ -216,7 +216,7 @@ class HalfDayRecordDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class MyHalfDayRequestsView(APIView):
     """Student App: submit a Half Day request and view your own request
-    history. student_id/admission_no/student_name/class_name/section_name
+    history. student_id/admission_no/student_name/class_id/sec_id
     are always taken from the authenticated student's own record — never
     from the request body — so a student can only ever request/see their
     own requests. Approving/rejecting is staff-only, via
@@ -229,7 +229,6 @@ class MyHalfDayRequestsView(APIView):
 
     def post(self, request):
         from apps.masters.models import Student
-        from apps.fees.views import resolve_student_class_section
 
         request_date = request.data.get('request_date')
         reason = (request.data.get('reason') or '').strip()
@@ -248,11 +247,10 @@ class MyHalfDayRequestsView(APIView):
         student = Student.objects.filter(id=request.user.student_id).first()
         if student is None:
             return Response({'detail': 'Student record not found.'}, status=status.HTTP_404_NOT_FOUND)
-        class_name, section_name = resolve_student_class_section(student)
 
         instance = HalfDayRequest.objects.create(
             student_id=student.id, admission_no=student.admission_no, student_name=student.student_name,
-            class_name=class_name, section_name=section_name,
+            class_id_id=student.class_id_id, sec_id_id=student.sec_id_id,
             request_date=request_date, leave_time=leave_time,
             taken_by=taken_by, person_name=person_name, mobile=mobile, relation=relation,
             reason=reason,
@@ -283,7 +281,7 @@ class HalfDayRequestListView(generics.ListAPIView):
             qs = qs.filter(request_date=params['date'])
         if params.get('search'):
             q = params['search']
-            qs = qs.filter(Q(student_name__icontains=q) | Q(class_name__icontains=q))
+            qs = qs.filter(Q(student_name__icontains=q) | Q(class_id__class_name__icontains=q))
         return qs
 
 
@@ -335,11 +333,12 @@ class StudentHalfDayHistoryView(APIView):
         student_id = request.user.student_id
 
         rows = []
-        for r in HalfDayRequest.objects.filter(student_id=student_id):
+        for r in HalfDayRequest.objects.filter(student_id=student_id).select_related('class_id', 'sec_id'):
             rows.append({
                 'id': f'request-{r.id}', 'source': 'self',
                 'admission_no': r.admission_no, 'student_name': r.student_name,
-                'class_name': r.class_name, 'section_name': r.section_name,
+                'class_name': r.class_id.class_name if r.class_id_id else None,
+                'section_name': r.sec_id.section if r.sec_id_id else None,
                 'date': r.request_date, 'time': r.leave_time,
                 'taken_by': r.taken_by, 'person_name': r.person_name, 'mobile': r.mobile, 'relation': r.relation,
                 'reason': r.reason, 'remarks': '',
@@ -347,11 +346,12 @@ class StudentHalfDayHistoryView(APIView):
                 'reviewed_by_name': r.reviewed_by_name, 'review_remarks': r.review_remarks,
                 'created_at': r.created_at,
             })
-        for r in HalfDayRecord.objects.filter(student_id=student_id):
+        for r in HalfDayRecord.objects.filter(student_id=student_id).select_related('class_id', 'sec_id'):
             rows.append({
                 'id': f'record-{r.id}', 'source': 'staff',
                 'admission_no': r.admission_no, 'student_name': r.student_name,
-                'class_name': r.class_name, 'section_name': r.section_name,
+                'class_name': r.class_id.class_name,
+                'section_name': r.sec_id.section if r.sec_id_id else None,
                 'date': r.leave_date, 'time': r.leave_time,
                 'taken_by': r.taken_by, 'person_name': r.person_name, 'mobile': r.mobile, 'relation': r.relation,
                 'reason': r.reason, 'remarks': r.remarks,

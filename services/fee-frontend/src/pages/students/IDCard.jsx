@@ -25,7 +25,7 @@ export default function IDCard() {
     queryFn: () => masterApi.getSectionMaster().then(listOf),
   })
 
-  const params = { session: activeSession, ...(className && { class_name: className }), ...(section && { section }) }
+  const params = { session: activeSession, ...(className && { class_id: className }), ...(section && { section_id: section }) }
   const { data: students = [], isLoading } = useQuery({
     queryKey: ['id-card-students', params],
     queryFn: () => feeApi.studentIdCardList(params).then(r => r.data),

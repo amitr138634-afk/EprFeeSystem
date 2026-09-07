@@ -2,9 +2,9 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.db.models import Count
-from .models import Vehicle, Route, Stop, StudentTransport, TransportAttendance, VehiclePart, VehicleMake, VehicleModel
+from .models import Vehicle, Route, Stop, TransportAttendance, VehiclePart, VehicleMake, VehicleModel
 from .serializers import (
-    VehicleSerializer, RouteSerializer, StopSerializer, StudentTransportSerializer,
+    VehicleSerializer, RouteSerializer, StopSerializer,
     TransportAttendanceSerializer, VehiclePartSerializer, VehicleMakeSerializer, VehicleModelSerializer
 )
 from utils.permissions import IsSchoolAdmin, IsSchoolStaff
@@ -76,21 +76,6 @@ class StopListCreateView(generics.ListCreateAPIView):
         return qs
 
 
-class StudentTransportListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
-    serializer_class = StudentTransportSerializer
-    permission_classes = [IsSchoolStaff]
-    queryset = StudentTransport.objects.select_related('route', 'stop')
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        params = self.request.query_params
-        if params.get('route_id'):
-            qs = qs.filter(route_id=params['route_id'])
-        if params.get('status'):
-            qs = qs.filter(status=params['status'])
-        return qs
-
-
 class TransportAttendanceView(generics.ListCreateAPIView):
     serializer_class = TransportAttendanceSerializer
     permission_classes = [IsSchoolStaff]
@@ -153,6 +138,7 @@ class RouteAttendanceView(APIView):
 
     def get(self, request):
         from apps.masters.models import Student, AttendanceMaster
+        from apps.fees.models import StudentFeeDetail
         from django.utils import timezone
 
         params = request.query_params
@@ -170,8 +156,8 @@ class RouteAttendanceView(APIView):
             or AttendanceMaster.objects.filter(status=True).order_by('id').first()
         default_status_id = default_status.id if default_status else None
 
-        transports = StudentTransport.objects.filter(route_id=route_id, status='active').select_related('stop')
-        students = {s.id: s for s in Student.objects.filter(id__in=[t.student_id for t in transports])}
+        details = StudentFeeDetail.objects.filter(route_id=route_id, is_transport='YES').select_related('bus_stop')
+        students = {s.id: s for s in Student.objects.filter(id__in=[d.stu_id for d in details])}
 
         existing = {
             a.student_id: a.status_id
@@ -179,16 +165,16 @@ class RouteAttendanceView(APIView):
         }
 
         rows = []
-        for t in transports:
-            student = students.get(t.student_id)
+        for d in details:
+            student = students.get(d.stu_id)
             if not student:
                 continue
             rows.append({
-                'student_id': t.student_id,
+                'student_id': d.stu_id,
                 'student_name': student.student_name,
                 'admission_no': student.admission_no,
-                'stop_name': t.stop.name,
-                'status_id': existing.get(t.student_id, default_status_id),
+                'stop_name': d.bus_stop.name if d.bus_stop_id else None,
+                'status_id': existing.get(d.stu_id, default_status_id),
             })
         rows.sort(key=lambda r: r['student_name'])
 
@@ -240,10 +226,11 @@ class BuswiseStudentCountView(APIView):
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
-        session_year = request.query_params.get('session_year') or current_session_year() or ''
+        from apps.fees.models import StudentFeeDetail
+        session = request.query_params.get('session') or current_session_year() or ''
         data = (
-            StudentTransport.objects
-            .filter(status='active', session_year=session_year)
+            StudentFeeDetail.objects
+            .filter(is_transport='YES', session=session, route__isnull=False)
             .values('route__vehicle__bus_no', 'route__name')
             .annotate(student_count=Count('id'))
         )
@@ -273,12 +260,6 @@ class StopDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Stop.objects.all()
 
 
-class StudentTransportDetailView(SessionScopedMixin, generics.RetrieveUpdateDestroyAPIView):
-    serializer_class = StudentTransportSerializer
-    permission_classes = [IsSchoolStaff]
-    queryset = StudentTransport.objects.all()
-
-
 class VehiclePartDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = VehiclePartSerializer
     permission_classes = [IsSchoolAdmin]
@@ -289,8 +270,9 @@ class TransportDashboardView(APIView):
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
-        session_year = request.query_params.get('session_year') or current_session_year() or ''
-        total_using = StudentTransport.objects.filter(status='active', session_year=session_year).count()
+        from apps.fees.models import StudentFeeDetail
+        session = request.query_params.get('session') or current_session_year() or ''
+        total_using = StudentFeeDetail.objects.filter(is_transport='YES', session=session).count()
         total_vehicles = Vehicle.objects.filter(status='active').count()
         total_routes = Route.objects.filter(is_active=True).count()
         return Response({
@@ -303,14 +285,14 @@ class TransportDashboardView(APIView):
 class ApplyTransportView(APIView):
     """Toggle transport for a student from their profile.
 
-    apply=False -> deactivates any active StudentTransport record and zeroes
-    out all tp_{month} columns (no more transport dues going forward).
-    apply=True  -> requires stop_id + effective_month. Creates/updates the
-    StudentTransport record (route auto-derived from the stop) AND writes the
-    stop's monthly_fee into the student's dedicated tp_{month} columns
-    (StudentFeeDetail) from effective_month through March — same split
-    convention as a class change. These columns are independent of the
-    class's regular fee heads, so no 'Transport' FeeAmount entry is needed.
+    apply=False -> clears is_transport/route/bus_stop on StudentFeeDetail and
+    zeroes out all tp_{month} columns (no more transport dues going forward).
+    apply=True  -> requires stop_id + effective_month. Sets is_transport='YES'
+    + route/bus_stop (route auto-derived from the stop) on StudentFeeDetail,
+    AND writes the stop's monthly_fee into the student's dedicated tp_{month}
+    columns from effective_month through March — same split convention as a
+    class change. These columns are independent of the class's regular fee
+    heads, so no 'Transport' FeeAmount entry is needed.
     """
     permission_classes = [IsSchoolStaff]
 
@@ -330,11 +312,12 @@ class ApplyTransportView(APIView):
         apply_transport = bool(request.data.get('apply'))
 
         if not apply_transport:
-            StudentTransport.objects.filter(
-                student_id=student.id, session_year=student.session, status='active'
-            ).update(status='inactive')
             detail = StudentFeeDetail.objects.filter(stu_id=student.id, session=student.session).first()
             if detail:
+                detail.is_transport = 'NO'
+                detail.route = None
+                detail.bus_stop = None
+                detail.vehicle = None
                 for m in MONTH_COLUMNS:
                     setattr(detail, f'tp_{m}', 0)
                 detail.save()
@@ -348,28 +331,17 @@ class ApplyTransportView(APIView):
             return Response({'detail': 'Invalid effective_month.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            stop = Stop.objects.select_related('route').get(id=stop_id)
+            stop = Stop.objects.select_related('route', 'route__vehicle').get(id=stop_id)
         except Stop.DoesNotExist:
             return Response({'detail': 'Stop not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Deactivate any prior assignment, then record the new one.
-        StudentTransport.objects.filter(
-            student_id=student.id, session_year=student.session, status='active'
-        ).update(status='inactive')
-
         start_idx = MONTH_COLUMNS.index(effective_month)
-        start_date_year_offset = 0 if start_idx < 9 else 1  # Apr=0..Dec=8 same calendar year; Jan-Mar next year
-        from datetime import date
-        session_start_year = int(student.session.split('-')[0])
-        start_date = date(session_start_year + start_date_year_offset, [4,5,6,7,8,9,10,11,12,1,2,3][start_idx], 1)
-
-        transport = StudentTransport.objects.create(
-            student_id=student.id, student_name=student.student_name,
-            route=stop.route, stop=stop, session_year=student.session,
-            start_date=start_date, status='active',
-        )
 
         detail, _ = StudentFeeDetail.objects.get_or_create(stu_id=student.id, session=student.session)
+        detail.is_transport = 'YES'
+        detail.route = stop.route
+        detail.bus_stop = stop
+        detail.vehicle = stop.route.vehicle
         for m in MONTH_COLUMNS[:start_idx]:
             setattr(detail, f'tp_{m}', 0)
         for m in MONTH_COLUMNS[start_idx:]:
@@ -379,7 +351,13 @@ class ApplyTransportView(APIView):
         return Response({
             'detail': f'Transport applied — Route {stop.route.name}, Stop {stop.name}.',
             'applied': True,
-            'transport': StudentTransportSerializer(transport).data,
+            'transport': {
+                'route_id': stop.route_id, 'route_name': stop.route.name,
+                'stop_id': stop.id, 'stop_name': stop.name,
+                'vehicle_id': stop.route.vehicle_id,
+                'bus_no': stop.route.vehicle.bus_no if stop.route.vehicle_id else '',
+                'monthly_fee': float(stop.monthly_fee),
+            },
             'monthly_fee': float(stop.monthly_fee),
         }, status=status.HTTP_201_CREATED)
 
@@ -394,34 +372,35 @@ class TransportStudentListView(APIView):
 
     def get(self, request):
         from apps.masters.models import Student
+        from apps.fees.models import StudentFeeDetail
         from apps.fees.views import resolve_student_class_section
 
         params = request.query_params
         session = params.get('session') or current_session_year()
 
-        qs = StudentTransport.objects.filter(status='active').select_related('route', 'route__vehicle', 'stop')
+        qs = StudentFeeDetail.objects.filter(is_transport='YES').select_related('route', 'route__vehicle', 'bus_stop')
         if session:
-            qs = qs.filter(session_year=session)
+            qs = qs.filter(session=session)
         if params.get('vehicle_id'):
             qs = qs.filter(route__vehicle_id=params['vehicle_id'])
         if params.get('route_id'):
             qs = qs.filter(route_id=params['route_id'])
         if params.get('stop_id'):
-            qs = qs.filter(stop_id=params['stop_id'])
+            qs = qs.filter(bus_stop_id=params['stop_id'])
 
-        students_qs = Student.objects.filter(status='active')
+        students_qs = Student.objects.filter(is_shown='YES')
         if session:
             students_qs = students_qs.filter(session=session)
-        if params.get('class_name'):
-            students_qs = students_qs.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students_qs = students_qs.filter(section=params['section'])
+        if params.get('class_id'):
+            students_qs = students_qs.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students_qs = students_qs.filter(sec_id=params['section_id'])
         students = {s.id: s for s in students_qs}
 
         rows = []
-        for t in qs.order_by('student_name'):
-            student = students.get(t.student_id)
-            if not student:
+        for d in qs:
+            student = students.get(d.stu_id)
+            if not student or not d.route_id or not d.bus_stop_id:
                 continue
             resolved_class, resolved_section = resolve_student_class_section(student)
             rows.append({
@@ -430,41 +409,43 @@ class TransportStudentListView(APIView):
                 'student_name': student.student_name,
                 'class_name': resolved_class,
                 'section': resolved_section,
-                'route_id': t.route_id,
-                'route_name': t.route.name,
-                'bus_no': t.route.vehicle.bus_no if t.route.vehicle_id else None,
-                'stop_id': t.stop_id,
-                'stop_name': t.stop.name,
-                'monthly_fee': float(t.stop.monthly_fee),
-                'start_date': t.start_date,
+                'route_id': d.route_id,
+                'route_name': d.route.name,
+                'bus_no': d.route.vehicle.bus_no if d.route.vehicle_id else None,
+                'stop_id': d.bus_stop_id,
+                'stop_name': d.bus_stop.name,
+                'monthly_fee': float(d.bus_stop.monthly_fee),
+                'start_date': None,
             })
+        rows.sort(key=lambda r: r['student_name'])
         return Response(rows)
 
 
 class StudentsNotUsingTransportView(APIView):
-    """Active students with no active StudentTransport record this session
-    — filterable by class and section."""
+    """Active students with no active transport assignment this session
+    (StudentFeeDetail.is_transport != 'YES') — filterable by class and section."""
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
         from apps.masters.models import Student
+        from apps.fees.models import StudentFeeDetail
         from apps.fees.views import resolve_student_class_section
 
         params = request.query_params
         session = params.get('session') or current_session_year()
 
-        students_qs = Student.objects.filter(status='active')
+        students_qs = Student.objects.filter(is_shown='YES')
         if session:
             students_qs = students_qs.filter(session=session)
-        if params.get('class_name'):
-            students_qs = students_qs.filter(class_name=params['class_name'])
-        if params.get('section'):
-            students_qs = students_qs.filter(section=params['section'])
+        if params.get('class_id'):
+            students_qs = students_qs.filter(class_id=params['class_id'])
+        if params.get('section_id'):
+            students_qs = students_qs.filter(sec_id=params['section_id'])
 
-        using_qs = StudentTransport.objects.filter(status='active')
+        using_qs = StudentFeeDetail.objects.filter(is_transport='YES')
         if session:
-            using_qs = using_qs.filter(session_year=session)
-        using_ids = set(using_qs.values_list('student_id', flat=True))
+            using_qs = using_qs.filter(session=session)
+        using_ids = set(using_qs.values_list('stu_id', flat=True))
 
         rows = []
         for student in students_qs.order_by('student_name')[:1000]:

@@ -4,6 +4,7 @@ import { Save, Calendar, Copy, Check, Loader2, BookOpen, Users, AlertCircle } fr
 import toast from 'react-hot-toast'
 import api, { studentApi, staffApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const DAYS = [
   { value: 'MON', label: 'Monday' },
@@ -102,7 +103,7 @@ export default function AddUpdateTimetable() {
   const { data: existingTimetable = [], refetch: refetchTimetable } = useQuery({
     queryKey: ['timetable', selectedClass, selectedSection, sessionYear],
     queryFn: () => api.get('/timetable/', {
-      params: { class_id: selectedClass, section_id: selectedSection, session_year: sessionYear }
+      params: { class_id: selectedClass, section_id: selectedSection, session: sessionYear }
     }).then(r => r.data.results || r.data),
     enabled: showGrid && !!selectedClass && !!selectedSection,
   })
@@ -275,7 +276,7 @@ export default function AddUpdateTimetable() {
     setHasChanges(true)
   }
 
-  const handleCopyDay = () => {
+  const handleCopyDay = async () => {
     if (!copyFromDay) {
       toast.error('Please select source day')
       return
@@ -292,9 +293,11 @@ export default function AddUpdateTimetable() {
     }
 
     const dayNames = copyToDays.map(d => DAYS.find(day => day.value === d)?.label).join(', ')
-    if (!window.confirm(`📋 Copy all entries from ${DAYS.find(d => d.value === copyFromDay)?.label} to: ${dayNames}?`)) {
-      return
-    }
+    const ok = await confirmDelete(
+      `Copy all entries from ${DAYS.find(d => d.value === copyFromDay)?.label} to: ${dayNames}?`,
+      { title: 'Copy timetable entries?', confirmButtonText: 'Yes, copy' }
+    )
+    if (!ok) return
 
     const newData = { ...timetableData }
     
@@ -320,16 +323,18 @@ export default function AddUpdateTimetable() {
     toast.success(`Timetable copied to ${copyToDays.length} day(s)! Don't forget to save.`)
   }
 
-  const handleClearDays = () => {
+  const handleClearDays = async () => {
     if (clearDays.length === 0) {
       toast.error('Please select at least one day to clear')
       return
     }
 
     const dayNames = clearDays.map(d => DAYS.find(day => day.value === d)?.label).join(', ')
-    if (!window.confirm(`🗑️ Clear all entries from: ${dayNames}?\n\nThis will remove all subjects and teachers for selected days.`)) {
-      return
-    }
+    const ok = await confirmDelete(
+      `This will remove all subjects and teachers for: ${dayNames}.`,
+      { title: 'Clear timetable entries?', confirmButtonText: 'Yes, clear' }
+    )
+    if (!ok) return
 
     const newData = { ...timetableData }
     
@@ -362,14 +367,14 @@ export default function AddUpdateTimetable() {
           
           const entry = {
             id: cellData.id || null,
-            class_ref: parseInt(selectedClass),
+            class_id: parseInt(selectedClass),
             sections_list: [parseInt(selectedSection)],
             day: day.value,
             period: period.id,
             subject: cellData.subject || null,
             teacher: cellData.teacher || null,
             room: cellData.room || '',
-            session_year: sessionYear
+            session: sessionYear
           }
           
           console.log(`📦 Preparing entry for ${key}:`, entry)

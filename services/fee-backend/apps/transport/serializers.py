@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Vehicle, Route, Stop, StudentTransport, TransportAttendance, VehiclePart, VehicleMake, VehicleModel
+from .models import Vehicle, Route, Stop, TransportAttendance, VehiclePart, VehicleMake, VehicleModel
 
 
 class VehicleMakeSerializer(serializers.ModelSerializer):
@@ -48,15 +48,6 @@ class RouteSerializer(serializers.ModelSerializer):
         from apps.fees.models import StaffProxy
         staff = StaffProxy.objects.filter(id__in=obj.incharge_staff_ids)
         return [f'{s.first_name} {s.last_name}'.strip() for s in staff]
-
-
-class StudentTransportSerializer(serializers.ModelSerializer):
-    route_name = serializers.CharField(source='route.name', read_only=True)
-    stop_name = serializers.CharField(source='stop.name', read_only=True)
-
-    class Meta:
-        model = StudentTransport
-        fields = '__all__'
 
 
 class TransportAttendanceSerializer(serializers.ModelSerializer):

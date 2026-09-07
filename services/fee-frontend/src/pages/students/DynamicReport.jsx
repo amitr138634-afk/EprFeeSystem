@@ -30,7 +30,8 @@ const ALL_FIELDS = [
   { key: 'section',       label: 'Section',          editable: false },
   { key: 'type',          label: 'Student Type',     editable: true  },
   { key: 'admission_date',label: 'Admission Date',   editable: true  },
-  { key: 'status',        label: 'Status',           editable: true  },
+  { key: 'is_shown',      label: 'Status',           editable: true  },
+  { key: 'tc_issue',      label: 'TC Issued',        editable: false },
   { key: 'session',       label: 'Session',          editable: false },
 ]
 
@@ -38,7 +39,7 @@ const GENDER_OPTIONS = [
   { v: 'M', l: 'Male' }, { v: 'F', l: 'Female' }, { v: 'O', l: 'Other' },
 ]
 const STATUS_OPTIONS = [
-  { v: 'active', l: 'Active' }, { v: 'inactive', l: 'Inactive' }, { v: 'tc_issued', l: 'TC Issued' },
+  { v: 'YES', l: 'Active' }, { v: 'NO', l: 'Inactive' },
 ]
 const TYPE_OPTIONS = [
   { v: 'new', l: 'New' }, { v: 'old', l: 'Old' },
@@ -112,7 +113,7 @@ function FieldPicker({ selected, onChange }) {
 }
 
 /* ── Inline cell editor ──────────────────────────────────────────── */
-function CellEditor({ fieldKey, value, onSave, onCancel }) {
+function CellEditor({ fieldKey, value, onSave, onCancel, houses, bloodGroups }) {
   const [val, setVal] = useState(value ?? '')
 
   const commit = () => { if (String(val) !== String(value ?? '')) onSave(val); else onCancel() }
@@ -123,7 +124,7 @@ function CellEditor({ fieldKey, value, onSave, onCancel }) {
       {GENDER_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
     </select>
   )
-  if (fieldKey === 'status') return (
+  if (fieldKey === 'is_shown') return (
     <select autoFocus value={val} onChange={e => setVal(e.target.value)} onBlur={commit} className="w-full text-xs rounded-lg border border-blue-400 px-2 py-1 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
       {STATUS_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
     </select>
@@ -131,6 +132,18 @@ function CellEditor({ fieldKey, value, onSave, onCancel }) {
   if (fieldKey === 'type') return (
     <select autoFocus value={val} onChange={e => setVal(e.target.value)} onBlur={commit} className="w-full text-xs rounded-lg border border-blue-400 px-2 py-1 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
       {TYPE_OPTIONS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+    </select>
+  )
+  if (fieldKey === 'house') return (
+    <select autoFocus value={val} onChange={e => setVal(e.target.value)} onBlur={commit} className="w-full text-xs rounded-lg border border-blue-400 px-2 py-1 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+      <option value="">Select House</option>
+      {(houses || []).map(h => <option key={h.id} value={h.id}>{h.house_name}</option>)}
+    </select>
+  )
+  if (fieldKey === 'blood_group') return (
+    <select autoFocus value={val} onChange={e => setVal(e.target.value)} onBlur={commit} className="w-full text-xs rounded-lg border border-blue-400 px-2 py-1 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+      <option value="">Select Blood Group</option>
+      {(bloodGroups || []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
     </select>
   )
   if (fieldKey === 'date_of_birth' || fieldKey === 'admission_date') return (
@@ -144,11 +157,14 @@ function CellEditor({ fieldKey, value, onSave, onCancel }) {
 }
 
 /* ── Format cell display value ───────────────────────────────────── */
-function displayValue(key, val) {
+function displayValue(key, val, houses, bloodGroups) {
   if (val === null || val === undefined || val === '') return '—'
   if (key === 'gender') return { M: 'Male', F: 'Female', O: 'Other' }[val] || val
-  if (key === 'status') return { active: 'Active', inactive: 'Inactive', tc_issued: 'TC Issued' }[val] || val
+  if (key === 'is_shown') return { YES: 'Active', NO: 'Inactive' }[val] || val
+  if (key === 'tc_issue') return { YES: 'Yes', NO: 'No' }[val] || val
   if (key === 'type')   return { new: 'New', old: 'Old' }[val] || val
+  if (key === 'house')  return (houses || []).find(h => String(h.id) === String(val))?.house_name || String(val)
+  if (key === 'blood_group') return (bloodGroups || []).find(b => String(b.id) === String(val))?.name || String(val)
   if (key === 'date_of_birth' || key === 'admission_date') {
     try { return new Date(val).toLocaleDateString('en-IN') } catch { return val }
   }
@@ -156,12 +172,12 @@ function displayValue(key, val) {
 }
 
 /* ── CSV export ──────────────────────────────────────────────────── */
-function exportCSV(rows, visibleFields) {
+function exportCSV(rows, visibleFields, houses, bloodGroups) {
   const headers = visibleFields.map(k => ALL_FIELDS.find(f => f.key === k)?.label || k)
   const lines   = [headers.join(',')]
   for (const row of rows) {
     lines.push(visibleFields.map(k => {
-      const v = displayValue(k, row[k])
+      const v = displayValue(k, row[k], houses, bloodGroups)
       return v.includes(',') ? `"${v}"` : v
     }).join(','))
   }
@@ -182,11 +198,11 @@ export default function DynamicReport() {
   /* filter state */
   const [className, setClassName]   = useState('')
   const [section, setSection]       = useState('')
-  const [statusF, setStatusF]       = useState('active')
+  const [statusF, setStatusF]       = useState('YES')
   const [search, setSearch]         = useState('')
   const [selectedFields, setSelectedFields] = useState([
     'admission_no', 'roll_no', 'student_name', 'father_name', 'father_mobile',
-    'gender', 'class_name', 'section', 'status',
+    'gender', 'class_name', 'section', 'is_shown',
   ])
   const [generated, setGenerated]   = useState(false)
   const [queryParams, setQueryParams] = useState(null)
@@ -197,6 +213,8 @@ export default function DynamicReport() {
   /* masters */
   const { data: classes  = [] } = useQuery({ queryKey: ['classes-dyn'],   queryFn: () => masterApi.classes().then(listOf) })
   const { data: sections = [] } = useQuery({ queryKey: ['sections-dyn'],  queryFn: () => masterApi.getSectionMaster().then(listOf) })
+  const { data: houses = [] } = useQuery({ queryKey: ['houses-dyn'],      queryFn: () => masterApi.getHouseMaster().then(listOf) })
+  const { data: bloodGroups = [] } = useQuery({ queryKey: ['blood-groups-dyn'], queryFn: () => masterApi.getBloodGroupMaster().then(listOf) })
 
   /* dynamic report query */
   const { data: report, isLoading, isFetching } = useQuery({
@@ -235,9 +253,9 @@ export default function DynamicReport() {
     if (selectedFields.length === 0) { toast.error('Please select at least one field'); return }
     const params = {
       session,
-      class_name: className,
-      section: section || undefined,
-      status: statusF || undefined,
+      class_id: className,
+      section_id: section || undefined,
+      is_shown: statusF || undefined,
       fields: ['id', ...selectedFields].join(','),
     }
     setQueryParams(params)
@@ -328,7 +346,7 @@ export default function DynamicReport() {
             {generated ? 'Regenerate' : 'Generate Report'}
           </button>
           {generated && rows.length > 0 && (
-            <button onClick={() => exportCSV(filtered, visibleFields)} className="btn-secondary">
+            <button onClick={() => exportCSV(filtered, visibleFields, houses, bloodGroups)} className="btn-secondary">
               <Download size={15} /> Export CSV
             </button>
           )}
@@ -409,12 +427,14 @@ export default function DynamicReport() {
                                   value={row[f.key]}
                                   onSave={val => handleCellSave(row.id, f.key, val)}
                                   onCancel={() => setEditing(null)}
+                                  houses={houses}
+                                  bloodGroups={bloodGroups}
                                 />
                               </div>
                             ) : (
                               <div className={`flex items-center gap-1.5 group ${editable ? 'hover:text-blue-600 dark:hover:text-blue-400' : 'text-gray-500 dark:text-gray-500'}`}>
                                 <span className={editable ? 'text-gray-800 dark:text-gray-200' : 'text-gray-500 dark:text-gray-500'}>
-                                  {displayValue(f.key, row[f.key])}
+                                  {displayValue(f.key, row[f.key], houses, bloodGroups)}
                                 </span>
                                 {editable && (
                                   <Pencil size={11} className="opacity-0 group-hover:opacity-40 text-blue-500 transition-opacity shrink-0" />
@@ -434,7 +454,7 @@ export default function DynamicReport() {
           {!isLoading && filtered.length > 0 && (
             <div className="px-5 py-3 border-t border-border dark:border-gray-800 flex items-center justify-between text-xs text-gray-400">
               <span>Showing {filtered.length} of {rows.length} students</span>
-              <button onClick={() => exportCSV(filtered, visibleFields)} className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 font-medium transition-colors">
+              <button onClick={() => exportCSV(filtered, visibleFields, houses, bloodGroups)} className="flex items-center gap-1.5 text-blue-600 hover:text-blue-700 font-medium transition-colors">
                 <Download size={12} /> Export CSV
               </button>
             </div>

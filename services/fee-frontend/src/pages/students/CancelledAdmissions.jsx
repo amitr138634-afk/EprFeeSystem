@@ -19,7 +19,7 @@ export default function CancelledAdmissions() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
+    ...(className && { class_id: className }),
     ...(search && { search }),
   }
 

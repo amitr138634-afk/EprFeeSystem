@@ -1,5 +1,5 @@
 from django.db import models
-from apps.students.models import Student, ClassMaster, ClassSectionMaster
+from apps.students.models import Student, ClassMaster, ClassSectionMaster, SectionMaster
 from apps.timetable.models import Subject
 from apps.staff.models import Staff
 
@@ -10,13 +10,13 @@ class ExamType(models.Model):
     max_marks = models.DecimalField(max_digits=5, decimal_places=2)
     passing_marks = models.DecimalField(max_digits=5, decimal_places=2)
     weightage = models.DecimalField(max_digits=5, decimal_places=2, default=100)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
 
     class Meta:
         db_table = 'exam_types'
 
     def __str__(self):
-        return f'{self.name} ({self.session_year})'
+        return f'{self.name} ({self.session})'
 
 
 # NOTE: SubjectAllocation needs redesign to work with fee-backend structure
@@ -36,12 +36,12 @@ class ExamType(models.Model):
 class StudentSubject(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='subjects')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
     is_elective = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'student_subjects'
-        unique_together = ['student', 'subject', 'session_year']
+        unique_together = ['student', 'subject', 'session']
 
 
 class Marks(models.Model):
@@ -62,8 +62,8 @@ class Marks(models.Model):
     co_scholastic_subject = models.ForeignKey('CoScholasticSubject', on_delete=models.SET_NULL, null=True, blank=True)
     exam_type = models.ForeignKey(ExamType, on_delete=models.CASCADE, null=True, blank=True)
     test = models.ForeignKey('Test', on_delete=models.SET_NULL, null=True, blank=True)
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.SET_NULL, null=True, blank=True)
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.SET_NULL, null=True, blank=True)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.SET_NULL, null=True, blank=True)
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.SET_NULL, null=True, blank=True)
     session = models.CharField(max_length=10, blank=True)
     marks_obtained = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     grade = models.CharField(max_length=20, blank=True)
@@ -84,12 +84,12 @@ class Remark(models.Model):
     dropdown only lists remarks whose class + section match the grid's
     selected class + section.
 
-    section_ids holds comma-separated ClassSectionMaster ids (e.g. "10,12")
-    rather than a join table — a remark only ever maps to a handful of
-    sections within one class, so this is simpler than a separate table."""
+    sec_ids holds comma-separated SectionMaster ids (e.g. "3,5") rather than
+    a join table — a remark only ever maps to a handful of sections within
+    one class, so this is simpler than a separate table."""
     text = models.CharField(max_length=200)
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='remarks')
-    section_ids = models.CharField(max_length=255, blank=True)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='remarks')
+    sec_ids = models.CharField(max_length=255, blank=True)
     is_active = models.BooleanField(default=True)
     display_order = models.IntegerField(default=0)
     session = models.CharField(max_length=10)
@@ -102,7 +102,7 @@ class Remark(models.Model):
         return self.text
 
     def section_id_list(self):
-        return [int(x) for x in self.section_ids.split(',') if x.strip().isdigit()]
+        return [int(x) for x in self.sec_ids.split(',') if x.strip().isdigit()]
 
 
 class StudentRemark(models.Model):
@@ -111,8 +111,8 @@ class StudentRemark(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='student_remarks')
     test = models.ForeignKey('Test', on_delete=models.CASCADE)
     remark = models.ForeignKey(Remark, on_delete=models.SET_NULL, null=True, blank=True)
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.SET_NULL, null=True, blank=True)
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.SET_NULL, null=True, blank=True)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.SET_NULL, null=True, blank=True)
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.SET_NULL, null=True, blank=True)
     session = models.CharField(max_length=10, blank=True)
     entered_by = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -127,17 +127,17 @@ class SignatureMaster(models.Model):
     """Signature images printed on report cards. Principal and Examination IC
     are school-level singletons (one per session); Class Teacher has one
     record per class+section (one per session). The class teacher's name is
-    never stored here — it's resolved live from Staff.class_assigned/
-    section_assigned via the SignatureSerializer, so reassigning the class
-    teacher updates report cards automatically without re-saving this row."""
+    never stored here — it's resolved live from Staff.class_id/sec_id via
+    the SignatureSerializer, so reassigning the class teacher updates
+    report cards automatically without re-saving this row."""
     DESIGNATION_CHOICES = [
         ('principal', 'Principal'),
         ('examination_ic', 'Examination IC'),
         ('class_teacher', 'Class Teacher'),
     ]
     designation = models.CharField(max_length=20, choices=DESIGNATION_CHOICES)
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, null=True, blank=True, related_name='signatures')
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.CASCADE, null=True, blank=True, related_name='signatures')
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, null=True, blank=True, related_name='signatures')
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.CASCADE, null=True, blank=True, related_name='signatures')
     original_image = models.ImageField(upload_to='signatures/original/')
     processed_image = models.ImageField(upload_to='signatures/processed/', null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -152,7 +152,7 @@ class SignatureMaster(models.Model):
                 name='unique_singleton_signature_per_session',
             ),
             models.UniqueConstraint(
-                fields=['designation', 'class_ref', 'section', 'session'],
+                fields=['designation', 'class_id', 'sec_id', 'session'],
                 condition=models.Q(designation='class_teacher'),
                 name='unique_class_teacher_signature_per_session',
             ),
@@ -229,18 +229,23 @@ class TestSchedule(models.Model):
     TestSchedule rows shows for NO class-section in Assign Subject & Test
     until it's explicitly scheduled."""
     test = models.ForeignKey(Test, on_delete=models.CASCADE, related_name='schedules')
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.CASCADE)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.CASCADE)
     session = models.CharField(max_length=10)
     created_by = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'test_schedules'
-        unique_together = ['test', 'section', 'session']
+        # class_id must be part of this constraint now that sec_id is a
+        # generic SectionMaster id (e.g. "Section A" = id 1 everywhere) —
+        # unlike the old ClassSectionMaster-based `section`, sec_id alone no
+        # longer implies which class, so (test, sec_id) alone would wrongly
+        # collide across different classes' same-lettered sections.
+        unique_together = ['test', 'class_id', 'sec_id', 'session']
 
     def __str__(self):
-        return f'{self.test} -> {self.section} ({self.session})'
+        return f'{self.test} -> {self.sec_id} ({self.session})'
 
 
 class CoScholasticSubject(models.Model):
@@ -273,8 +278,8 @@ class SubjectAssignment(models.Model):
         ('direct', 'Direct Grade'),
     ]
 
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.CASCADE)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.CASCADE)
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
     evaluation_mode = models.CharField(max_length=12, choices=MODE_CHOICES, default='marks')
     is_co_scholastic = models.BooleanField(default=False)
@@ -282,7 +287,7 @@ class SubjectAssignment(models.Model):
 
     class Meta:
         db_table = 'subject_assignments'
-        unique_together = ['class_ref', 'section', 'subject', 'session']
+        unique_together = ['class_id', 'sec_id', 'subject', 'session']
 
     def __str__(self):
         return f'{self.subject} [{self.evaluation_mode}]'
@@ -306,16 +311,16 @@ class CoScholasticAssignment(models.Model):
     grid for the class-sections it's been assigned to here — it no longer
     applies to every class-section by default."""
     co_scholastic_subject = models.ForeignKey(CoScholasticSubject, on_delete=models.CASCADE, related_name='assignments')
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
-    section = models.ForeignKey(ClassSectionMaster, on_delete=models.CASCADE)
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE)
+    sec_id = models.ForeignKey(SectionMaster, on_delete=models.CASCADE)
     session = models.CharField(max_length=10)
 
     class Meta:
         db_table = 'co_scholastic_assignments'
-        unique_together = ['co_scholastic_subject', 'class_ref', 'section', 'session']
+        unique_together = ['co_scholastic_subject', 'class_id', 'sec_id', 'session']
 
     def __str__(self):
-        return f'{self.co_scholastic_subject} - {self.class_ref} {self.section}'
+        return f'{self.co_scholastic_subject} - {self.class_id} {self.sec_id}'
 
 
 # ── Date Sheet & Academic Notices ──────────────────────────────────
@@ -350,9 +355,10 @@ class StudentNotice(models.Model):
     class/section-name matching at all — that matching (Student.class_name
     storing an id vs ClassMaster.class_name storing text, etc.) was the root
     cause of a whole chain of attendance bugs elsewhere in this codebase;
-    notices are built to not repeat that. class_id/section_id are the only
-    class/section reference kept (real ids, resolved once at creation time
-    from whatever class/section the caller picked) — no denormalized
+    notices are built to not repeat that. class_id/sec_id are the only
+    class/section reference kept (real ClassMaster/SectionMaster ids,
+    resolved once at creation time from whatever class/section the caller
+    picked) — no denormalized
     class_name/section_name text is stored; the Admin Panel/Teacher App
     resolve display names live via class_display/section_display on the
     serializer. sender stores the posting user's id (central User id for an
@@ -366,7 +372,7 @@ class StudentNotice(models.Model):
 
     notice_date = models.DateField()
     class_id = models.IntegerField(null=True, blank=True)
-    section_id = models.IntegerField(null=True, blank=True)
+    sec_id = models.IntegerField(null=True, blank=True)
     stu_id = models.IntegerField(null=True, blank=True, db_index=True)
     sender = models.IntegerField(null=True, blank=True)
     sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
@@ -419,22 +425,23 @@ class StaffNotice(models.Model):
 # stu_id for the Student App's read path).
 
 class Homework(models.Model):
-    """No class_name/section_name/subject text — class_id/section_id/
-    subject_id are the real ids, resolved server-side at creation time from
-    whatever class/section/subject the caller (Admin Panel or Teacher App)
-    sends in; display names are resolved live via class_display/
-    section_display/subject_display on the serializer, same convention as
-    StudentNotice/StaffNotice. subject_id references apps.timetable.Subject
-    (the same Subject used by HomeworkSubjectsView's roster, resolved from
-    the Timetable). sender/sender_type record who created it (central User
-    id + 'admin', or Staff id + 'teacher' — both Admin Panel and Teacher App
-    can create homework, unlike Staff Notice which is admin-only, so the
-    type discriminator is needed here too)."""
+    """No class_name/section_name/subject text — class_id/sec_id/
+    subject_id are the real ClassMaster/SectionMaster/Subject ids, resolved
+    server-side at creation time from whatever class/section/subject the
+    caller (Admin Panel or Teacher App) sends in; display names are resolved
+    live via class_display/section_display/subject_display on the
+    serializer, same convention as StudentNotice/StaffNotice. subject_id
+    references apps.timetable.Subject (the same Subject used by
+    HomeworkSubjectsView's roster, resolved from the Timetable).
+    sender/sender_type record who created it (central User id + 'admin', or
+    Staff id + 'teacher' — both Admin Panel and Teacher App can create
+    homework, unlike Staff Notice which is admin-only, so the type
+    discriminator is needed here too)."""
     SENDER_TYPE_CHOICES = [('admin', 'Admin'), ('teacher', 'Teacher')]
 
     homework_date = models.DateField()
     class_id = models.IntegerField(null=True, blank=True)
-    section_id = models.IntegerField(null=True, blank=True)
+    sec_id = models.IntegerField(null=True, blank=True)
     subject_id = models.IntegerField(null=True, blank=True)
     sender = models.IntegerField(null=True, blank=True)
     sender_type = models.CharField(max_length=10, choices=SENDER_TYPE_CHOICES, blank=True, default='')
@@ -553,11 +560,11 @@ class NewsfeedTarget(models.Model):
     """Which class-section(s) a post was aimed at — for the Admin
     Panel/Teacher App's own display and for re-deriving the roster on edit.
     NOT used by the Student App's read path (see NewsfeedStudent). class_id
-    = ClassMaster id; section_id = ClassSectionMaster id, or null for
-    "whole class" (every section)."""
+    = ClassMaster id; sec_id = SectionMaster id, or null for "whole class"
+    (every section)."""
     newsfeed = models.ForeignKey(Newsfeed, on_delete=models.CASCADE, related_name='targets')
     class_id = models.IntegerField()
-    section_id = models.IntegerField(null=True, blank=True)
+    sec_id = models.IntegerField(null=True, blank=True)
 
     class Meta:
         db_table = 'newsfeed_targets'
@@ -687,7 +694,7 @@ class EventTarget(models.Model):
     Not used by either app's read path."""
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='targets')
     class_id = models.IntegerField()
-    section_id = models.IntegerField(null=True, blank=True)
+    sec_id = models.IntegerField(null=True, blank=True)
 
     class Meta:
         db_table = 'event_targets'

@@ -30,8 +30,8 @@ export default function HeadwiseCollectionReport() {
   const params = {
     session: activeSession,
     ...(headName && { head_name: headName }),
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 

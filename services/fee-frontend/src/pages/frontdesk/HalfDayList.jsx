@@ -48,7 +48,7 @@ export default function HalfDayList() {
   const params = {
     page,
     ...(fromDate && toDate && { from_date: fromDate, to_date: toDate }),
-    ...(className && { class_name: className }),
+    ...(className && { class_id: className }),
     ...(takenBy && { taken_by: takenBy }),
     ...(returnStatus && { return_status: returnStatus }),
     ...(search && { search }),

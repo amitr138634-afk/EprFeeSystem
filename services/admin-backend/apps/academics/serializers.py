@@ -65,17 +65,18 @@ class MarksSerializer(serializers.ModelSerializer):
 
 
 class RemarkSerializer(serializers.ModelSerializer):
-    class_name = serializers.CharField(source='class_ref.class_name', read_only=True)
-    # Read as a list of ints (parsed from the comma-separated section_ids
-    # column) for the frontend's convenience; writes are handled in the view
-    # since the underlying model field is a plain CharField, not a relation.
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+    # Read as a list of ints (parsed from the comma-separated sec_ids
+    # column, real SectionMaster ids) for the frontend's convenience; writes
+    # are handled in the view since the underlying model field is a plain
+    # CharField, not a relation.
     section_ids = serializers.SerializerMethodField()
     sections = serializers.SerializerMethodField()
 
     class Meta:
         model = Remark
         fields = [
-            'id', 'text', 'class_ref', 'class_name', 'sections', 'section_ids',
+            'id', 'text', 'class_id', 'class_name', 'sections', 'section_ids',
             'is_active', 'display_order', 'session',
         ]
         read_only_fields = ['id', 'session']
@@ -84,43 +85,61 @@ class RemarkSerializer(serializers.ModelSerializer):
         return obj.section_id_list()
 
     def get_sections(self, obj):
-        from apps.students.models import ClassSectionMaster
-        secs = ClassSectionMaster.objects.filter(id__in=obj.section_id_list()).select_related('section_master')
-        return [{'id': s.id, 'section_name': s.section_name} for s in secs]
+        from apps.students.models import SectionMaster
+        secs = SectionMaster.objects.filter(id__in=obj.section_id_list())
+        return [{'id': s.id, 'section_name': s.section} for s in secs]
 
 
 def class_teacher_for(class_id, section_id):
     """The Staff member assigned as class teacher for a class+section, or
     None. Resolved live (not stored) so a reassignment is reflected
-    immediately wherever it's used."""
+    immediately wherever it's used. `section_id` here must be a
+    **SectionMaster** id (matches Staff.sec_id) — callers holding a
+    ClassSectionMaster id must translate first."""
     from apps.staff.models import Staff
     if not (class_id and section_id):
         return None
     return (
         Staff.objects
-        .filter(class_assigned_id=class_id, section_assigned_id=section_id, status='active')
+        .filter(class_id_id=class_id, sec_id_id=section_id, status='active')
         .order_by('id')
         .first()
     )
 
 
 class SignatureMasterSerializer(serializers.ModelSerializer):
-    class_name = serializers.CharField(source='class_ref.class_name', read_only=True)
-    section_name = serializers.CharField(source='section.section_name', read_only=True)
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+    section_name = serializers.CharField(source='sec_id.section', read_only=True)
     person_name = serializers.SerializerMethodField()
+    # Frontend still sends a ClassSectionMaster id under the old key name
+    # 'section' (its dropdown is built from class-scoped ClassSectionMaster
+    # rows) — accept it write-only and translate to the real SectionMaster
+    # id in validate(), rather than trusting DRF's default
+    # PrimaryKeyRelatedField auto-validation on `sec_id` (which would
+    # wrongly accept ANY id that also happens to exist in SectionMaster,
+    # silently attaching the wrong section).
+    section = serializers.IntegerField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = SignatureMaster
         fields = [
-            'id', 'designation', 'class_ref', 'class_name', 'section', 'section_name',
+            'id', 'designation', 'class_id', 'class_name', 'sec_id', 'section', 'section_name',
             'person_name', 'original_image', 'processed_image', 'is_active', 'session',
         ]
-        read_only_fields = ['id', 'session']
+        read_only_fields = ['id', 'session', 'sec_id']
+
+    def validate(self, attrs):
+        raw_section = attrs.pop('section', None)
+        if raw_section is not None:
+            from apps.students.models import ClassSectionMaster
+            cs = ClassSectionMaster.objects.filter(id=raw_section).first()
+            attrs['sec_id'] = cs.section_master if cs else None
+        return attrs
 
     def get_person_name(self, obj):
         if obj.designation != 'class_teacher':
             return None
-        staff = class_teacher_for(obj.class_ref_id, obj.section_id)
+        staff = class_teacher_for(obj.class_id_id, obj.sec_id_id)
         return staff.full_name if staff else None
 
 
@@ -192,7 +211,7 @@ class StudentNoticeSerializer(serializers.ModelSerializer):
         # server-side (see StudentNoticeListCreateView.create) — never
         # client-writable.
         read_only_fields = [
-            'id', 'sender', 'sender_type', 'session', 'class_id', 'section_id', 'stu_id',
+            'id', 'sender', 'sender_type', 'session', 'class_id', 'sec_id', 'stu_id',
             'created_at', 'updated_at',
         ]
 
@@ -209,11 +228,11 @@ class StudentNoticeSerializer(serializers.ModelSerializer):
         return c.class_name if c else ''
 
     def get_section_display(self, obj):
-        if not obj.section_id:
+        if not obj.sec_id:
             return ''
-        from apps.students.models import ClassSectionMaster
-        s = ClassSectionMaster.objects.filter(id=obj.section_id).first()
-        return s.section_name if s else ''
+        from apps.students.models import SectionMaster
+        s = SectionMaster.objects.filter(id=obj.sec_id).first()
+        return s.section if s else ''
 
     def get_sender_name(self, obj):
         if not obj.sender:
@@ -292,7 +311,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
         model = Homework
         fields = '__all__'
         read_only_fields = [
-            'id', 'class_id', 'section_id', 'subject_id', 'sender', 'sender_type', 'session',
+            'id', 'class_id', 'sec_id', 'subject_id', 'sender', 'sender_type', 'session',
             'created_at', 'updated_at',
         ]
 
@@ -312,11 +331,11 @@ class HomeworkSerializer(serializers.ModelSerializer):
         return c.class_name if c else ''
 
     def get_section_display(self, obj):
-        if not obj.section_id:
+        if not obj.sec_id:
             return ''
-        from apps.students.models import ClassSectionMaster
-        s = ClassSectionMaster.objects.filter(id=obj.section_id).first()
-        return s.section_name if s else ''
+        from apps.students.models import SectionMaster
+        s = SectionMaster.objects.filter(id=obj.sec_id).first()
+        return s.section if s else ''
 
     def get_subject_display(self, obj):
         if not obj.subject_id:
@@ -437,7 +456,7 @@ class NewsfeedTargetSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = NewsfeedTarget
-        fields = ['id', 'class_id', 'section_id', 'class_display', 'section_display']
+        fields = ['id', 'class_id', 'sec_id', 'class_display', 'section_display']
 
     def get_class_display(self, obj):
         from apps.students.models import ClassMaster
@@ -445,11 +464,11 @@ class NewsfeedTargetSerializer(serializers.ModelSerializer):
         return c.class_name if c else ''
 
     def get_section_display(self, obj):
-        if not obj.section_id:
+        if not obj.sec_id:
             return 'All Sections'
-        from apps.students.models import ClassSectionMaster
-        s = ClassSectionMaster.objects.filter(id=obj.section_id).first()
-        return s.section_name if s else ''
+        from apps.students.models import SectionMaster
+        s = SectionMaster.objects.filter(id=obj.sec_id).first()
+        return s.section if s else ''
 
 
 class NewsfeedCommentSerializer(serializers.ModelSerializer):
@@ -562,7 +581,7 @@ class EventTargetSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EventTarget
-        fields = ['id', 'class_id', 'section_id', 'class_display', 'section_display']
+        fields = ['id', 'class_id', 'sec_id', 'class_display', 'section_display']
 
     def get_class_display(self, obj):
         from apps.students.models import ClassMaster
@@ -570,11 +589,11 @@ class EventTargetSerializer(serializers.ModelSerializer):
         return c.class_name if c else ''
 
     def get_section_display(self, obj):
-        if not obj.section_id:
+        if not obj.sec_id:
             return 'All Sections'
-        from apps.students.models import ClassSectionMaster
-        s = ClassSectionMaster.objects.filter(id=obj.section_id).first()
-        return s.section_name if s else ''
+        from apps.students.models import SectionMaster
+        s = SectionMaster.objects.filter(id=obj.sec_id).first()
+        return s.section if s else ''
 
 
 class EventSerializer(serializers.ModelSerializer):

@@ -1,11 +1,12 @@
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest
+from .models import Staff, Department, Designation, DepartmentDesignation, Shift, LeaveType, LeaveRequest, ShiftAssignment
 from .serializers import (
     StaffSerializer, StaffListSerializer, DepartmentSerializer,
     DesignationSerializer, DepartmentDesignationSerializer,
-    ShiftSerializer, LeaveTypeSerializer, LeaveRequestSerializer
+    ShiftSerializer, LeaveTypeSerializer, LeaveRequestSerializer,
+    ShiftAssignmentSerializer,
 )
 from utils.permissions import IsSchoolAdmin, IsSchoolStaff
 
@@ -104,6 +105,63 @@ class ShiftListCreateView(generics.ListCreateAPIView):
     serializer_class = ShiftSerializer
     permission_classes = [IsSchoolAdmin]
     queryset = Shift.objects.all()
+
+
+class ShiftAssignmentListCreateView(generics.ListCreateAPIView):
+    serializer_class = ShiftAssignmentSerializer
+    permission_classes = [IsSchoolAdmin]
+
+    def get_queryset(self):
+        qs = ShiftAssignment.objects.select_related('staff', 'shift').order_by('-effective_from')
+        params = self.request.query_params
+        if params.get('staff_id'):
+            qs = qs.filter(staff_id=params['staff_id'])
+        if params.get('shift_id'):
+            qs = qs.filter(shift_id=params['shift_id'])
+        if params.get('status'):
+            qs = qs.filter(status=params['status'])
+        if params.get('department_id'):
+            qs = qs.filter(staff__department_id=params['department_id'])
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user.id)
+
+
+class ShiftAssignmentDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ShiftAssignmentSerializer
+    permission_classes = [IsSchoolAdmin]
+    queryset = ShiftAssignment.objects.select_related('staff', 'shift')
+
+
+class ShiftAssignmentBulkView(APIView):
+    """Assign one shift to many staff at once (e.g. a whole department).
+    POST {staff_ids: [...], shift: id, effective_from, effective_to,
+    assignment_type}. Each staff gets its own row (and its own overlap
+    validation) — one bad row doesn't block the rest; the response reports
+    which ids succeeded and which were skipped with why."""
+    permission_classes = [IsSchoolAdmin]
+
+    def post(self, request):
+        staff_ids = request.data.get('staff_ids') or []
+        if not staff_ids:
+            return Response({'detail': 'staff_ids is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        created, skipped = [], []
+        for staff_id in staff_ids:
+            payload = {
+                'staff': staff_id,
+                'shift': request.data.get('shift'),
+                'effective_from': request.data.get('effective_from'),
+                'effective_to': request.data.get('effective_to'),
+                'assignment_type': request.data.get('assignment_type', 'permanent'),
+            }
+            serializer = ShiftAssignmentSerializer(data=payload)
+            if serializer.is_valid():
+                serializer.save(created_by=request.user.id)
+                created.append(staff_id)
+            else:
+                skipped.append({'staff_id': staff_id, 'errors': serializer.errors})
+        return Response({'created': created, 'skipped': skipped}, status=status.HTTP_201_CREATED)
 
 
 class LeaveTypeListCreateView(generics.ListCreateAPIView):

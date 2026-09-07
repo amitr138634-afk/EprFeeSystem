@@ -33,8 +33,8 @@ export default function FeeSummary() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(headName && { head_name: headName }),
     ...(studentType && { type: studentType }),
     ...(search && { search }),

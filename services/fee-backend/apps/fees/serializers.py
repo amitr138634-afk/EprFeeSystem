@@ -13,10 +13,24 @@ from .models import (
 
 
 class FeeAmountSerializer(serializers.ModelSerializer):
+    # Plain CharField (not the model's auto ChoiceField) so a lowercase
+    # 'old'/'new' from a caller reaches validate_type() below to be
+    # upper-cased BEFORE choice validation, instead of being rejected by it.
+    type = serializers.CharField()
+
     class Meta:
         model = FeeAmount
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def validate_type(self, value):
+        # FeeAmount.type is upper-case ('OLD'/'NEW') — normalize here so
+        # callers (frontend dropdowns, other apps' lowercase 'old'/'new')
+        # don't need to know that convention themselves.
+        value = (value or '').upper()
+        if value not in ('OLD', 'NEW'):
+            raise serializers.ValidationError("type must be 'OLD' or 'NEW'.")
+        return value
 
 
 class FeeHeadSerializer(serializers.ModelSerializer):
@@ -73,6 +87,11 @@ class FeeReceiptSerializer(serializers.ModelSerializer):
 
 
 class FeeReceiptListSerializer(serializers.ModelSerializer):
+    # class_name/section_name kept as the output field names (frontend
+    # compatibility) even though the model now stores class_id/sec_id FKs.
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+    section_name = serializers.CharField(source='sec_id.section', read_only=True)
+
     class Meta:
         model = FeeReceipt
         fields = [
@@ -85,10 +104,12 @@ class FeeReceiptListSerializer(serializers.ModelSerializer):
 class PayFeeSerializer(serializers.Serializer):
     student_id = serializers.IntegerField()
     student_name = serializers.CharField()
-    class_name = serializers.CharField()
-    section_name = serializers.CharField()
+    # class_id/sec_id are NOT taken from the client — PayFeeView resolves them
+    # server-side from the Student record itself (via student_id), since
+    # they're being frozen into an immutable receipt and shouldn't trust
+    # whatever the frontend happened to have on hand.
     admission_no = serializers.CharField()
-    session_year = serializers.CharField()
+    session = serializers.CharField()
     payment_mode = serializers.ChoiceField(choices=['cash', 'cheque', 'online', 'upi', 'card', 'dd'])
     payment_date = serializers.DateField()
     cheque_no = serializers.CharField(required=False, allow_blank=True)
@@ -197,6 +218,9 @@ class UniformSaleSerializer(serializers.ModelSerializer):
 
 
 class UniformSaleListSerializer(serializers.ModelSerializer):
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True, default=None)
+    section = serializers.CharField(source='sec_id.section', read_only=True, default=None)
+
     class Meta:
         model = UniformSale
         fields = [
@@ -216,23 +240,19 @@ class AdmissionQuerySerializer(serializers.ModelSerializer):
     
     def get_fee_structure(self, obj):
         """Get annual fee structure for selected class and type"""
-        from .models import FeeAmount
-        fee_amounts = FeeAmount.objects.filter(
-            class_id=obj.class_id,
-            type=obj.type,
-            session=obj.session
-        )
-        
+        from apps.fees.views import get_class_fee_amounts
+
+        fee_amounts = get_class_fee_amounts(obj.class_id, obj.session, type=obj.type)
+
         result = []
         for fee in fee_amounts:
             annual_total = (
-                fee.april + fee.may + fee.june + fee.july + 
-                fee.august + fee.september + fee.october + fee.november + 
+                fee.april + fee.may + fee.june + fee.july +
+                fee.august + fee.september + fee.october + fee.november +
                 fee.december + fee.january + fee.february + fee.march
             )
             result.append({
                 'head_name': fee.head_name,
-                'frequency': fee.frequency,
                 'annual_amount': float(annual_total),
                 'monthly_breakdown': {
                     'april': float(fee.april),
@@ -249,17 +269,18 @@ class AdmissionQuerySerializer(serializers.ModelSerializer):
                     'march': float(fee.march),
                 }
             })
-        
+
         return result
 
 
 class AdmissionQueryListSerializer(serializers.ModelSerializer):
     registration_paid = serializers.SerializerMethodField()
-    
+    class_name = serializers.CharField(source='class_id.class_name', read_only=True)
+
     class Meta:
         model = AdmissionQuery
         fields = [
-            'id', 'student_name', 'father_name', 'father_mobile', 
+            'id', 'student_name', 'father_name', 'father_mobile',
             'class_name', 'session', 'status', 'adm_status', 'source_of_information',
             'query_date', 'follow_up_date', 'registration_paid', 'date_of_birth', 'gender'
         ]

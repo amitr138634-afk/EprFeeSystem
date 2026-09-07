@@ -35,8 +35,8 @@ export default function FeeBillGeneration() {
 
   const params = {
     session: activeSession, month,
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
   }
   const { data: students = [], isLoading } = useQuery({
     queryKey: ['fee-bill-students', params],

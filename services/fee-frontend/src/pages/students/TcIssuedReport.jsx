@@ -21,8 +21,8 @@ export default function TcIssuedReport() {
   })
 
   const params = {
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 

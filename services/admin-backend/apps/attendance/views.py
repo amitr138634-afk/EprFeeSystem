@@ -48,15 +48,12 @@ class StudentAttendanceListView(generics.ListAPIView):
         class_id = scope['class_id'] if scope else params.get('class_id')
         section_name = scope['section_name'] if scope else params.get('section')
         if class_id or section_name:
-            # Student.class_name stores the ClassMaster id as text (not the
-            # class display name), and Student.section stores the
-            # SectionMaster id (or legacy text on older rows) — comparing
-            # stu__class_name to ClassMaster.class_name directly (as this
-            # used to) never matches. Same resolution pattern as
-            # HomeworkStudentsView / MarksFeedingGridView.
+            # section_name is a display string (e.g. "A"), not a SectionMaster
+            # id, so it still needs per-student resolution via
+            # resolve_student_class_section rather than a direct field lookup.
             candidates = Student.objects.all()
             if class_id:
-                candidates = candidates.filter(class_name=str(class_id))
+                candidates = candidates.filter(class_id=class_id)
             matching_ids = [
                 s.id for s in candidates
                 if not section_name or resolve_student_class_section(s)[1] == section_name
@@ -162,11 +159,9 @@ class AttendanceRegisterView(APIView):
         month = int(params.get('month') or today.month)
         year = int(params.get('year') or today.year)
 
-        # Same class_name/section resolution as StudentAttendanceListView —
-        # Student.class_name stores the ClassMaster id (not the display
-        # name), and section must be resolved per-student since Student.section
-        # may hold either the SectionMaster id or legacy display text.
-        candidates = Student.objects.filter(class_name=str(class_id), status='active')
+        # section_name is a display string, so still resolved per-student via
+        # resolve_student_class_section (same as StudentAttendanceListView).
+        candidates = Student.objects.filter(class_id=class_id, is_shown='YES')
         students = []
         for s in candidates:
             _, sec = resolve_student_class_section(s)
@@ -290,14 +285,12 @@ class AbsentLogView(generics.ListAPIView):
         class_id = params.get('class_id')
         section_name = params.get('section')
         if class_id or section_name:
-            # Same id-resolution pattern as StudentAttendanceListView /
-            # AttendanceRegisterView — Student.class_name stores the
-            # ClassMaster id, Student.section the SectionMaster id (or
-            # legacy text), so this must go through
-            # resolve_student_class_section, not a direct field lookup.
+            # section_name is a display string, so still resolved
+            # per-student via resolve_student_class_section (same pattern
+            # as StudentAttendanceListView / AttendanceRegisterView).
             candidates = Student.objects.all()
             if class_id:
-                candidates = candidates.filter(class_name=str(class_id))
+                candidates = candidates.filter(class_id=class_id)
             matching_ids = [
                 s.id for s in candidates
                 if not section_name or resolve_student_class_section(s)[1] == section_name
@@ -313,12 +306,10 @@ class AbsentLogView(generics.ListAPIView):
 
 class AttendanceSummaryView(APIView):
     """GET ?date=YYYY-MM-DD -> class+section-wise present/absent/late counts
-    for that date. Student.class_name/.section store ClassMaster/SectionMaster
-    ids (or legacy text) — there's no class_ref/section FK relation on
-    Student to .values()/group-by on directly (that was the previous bug
-    here, a FieldError on every request). Grouped in Python instead, via the
-    same resolve_student_class_section helper used everywhere else in this
-    file/app."""
+    for that date. Grouped in Python via resolve_student_class_section (same
+    helper used everywhere else in this file/app) rather than a DB-level
+    .values()/group-by, since the display grouping key is a name pair, not
+    the raw class_id/sec_id."""
     permission_classes = [IsSchoolStaff]
 
     def get(self, request):
@@ -551,7 +542,7 @@ class DashboardStatsView(APIView):
             qs = StudentAttendance.objects.filter(**filters)
             return qs.filter(session=session_year) if session_year else qs
 
-        total_students = Student.objects.filter(status='active').count()
+        total_students = Student.objects.filter(is_shown='YES').count()
         total_staff = Staff.objects.filter(status='active').count()
 
         present_students = _sa(date=today, status='P').count()
@@ -562,16 +553,16 @@ class DashboardStatsView(APIView):
 
         class_attendance = (
             _sa(date=today)
-            .values('stu__class_name')
+            .values('stu__class_id')
             .annotate(
                 total=Count('id'),
                 present=Count('id', filter=Q(status='P')),
                 absent=Count('id', filter=Q(status='A')),
             )
-            .order_by('stu__class_name')
+            .order_by('stu__class_id')
         )
         class_attendance = [
-            {**row, 'student__class_name': class_names.get(str(row['stu__class_name']), row['stu__class_name'])}
+            {**row, 'student__class_name': class_names.get(str(row['stu__class_id']), row['stu__class_id'])}
             for row in class_attendance
         ]
 
@@ -603,13 +594,11 @@ class DashboardStatsView(APIView):
         student_birthdays = [
             {
                 'name': s.student_name,
-                'class_section': (
-                    f"{class_names.get(str(s.class_name), s.class_name)}-{section_names.get(str(s.section), s.section)}"
-                    if s.class_name else ''
-                ),
+                'class_section': f"{s.class_id.class_name}-{s.sec_id.section}" if s.class_id_id else '',
             }
             for s in Student.objects
-                .filter(status='active', date_of_birth__month=today.month, date_of_birth__day=today.day)
+                .filter(is_shown='YES', date_of_birth__month=today.month, date_of_birth__day=today.day)
+                .select_related('class_id', 'sec_id')
         ]
         staff_birthdays = [
             {
@@ -625,39 +614,35 @@ class DashboardStatsView(APIView):
         absent_students_list = [
             {
                 'name': att.stu.student_name,
-                'class_section': (
-                    f"{class_names.get(str(att.stu.class_name), att.stu.class_name)}"
-                    f"-{section_names.get(str(att.stu.section), att.stu.section)}"
-                    if att.stu.class_name else ''
-                ),
+                'class_section': f"{att.stu.class_id.class_name}-{att.stu.sec_id.section}" if att.stu.class_id_id else '',
                 'type': att.get_status_display(),
             }
-            for att in _sa(date=today, status__in=['A', 'LV']).select_related('stu')
+            for att in _sa(date=today, status__in=['A', 'LV']).select_related('stu', 'stu__class_id', 'stu__sec_id')
         ]
 
         # --- Per-section grids (attendance + homework status) ---
         sec_counts = {}
         for row in (
             _sa(date=today)
-            .values('stu__class_name', 'stu__section')
+            .values('stu__class_id', 'stu__sec_id')
             .annotate(total=Count('id'), present=Count('id', filter=Q(status='P')))
         ):
-            sec_counts[(row['stu__class_name'], row['stu__section'])] = row
+            sec_counts[(row['stu__class_id'], row['stu__sec_id'])] = row
 
         class_attendance_status = []
         class_hw_status = []
         distinct_sections = (
-            Student.objects.filter(status='active')
-            .values('class_name', 'section')
+            Student.objects.filter(is_shown='YES')
+            .values('class_id', 'sec_id')
             .distinct()
-            .order_by('class_name', 'section')
+            .order_by('class_id', 'sec_id')
         )
         for cs in distinct_sections:
             label = (
-                f"{class_names.get(str(cs['class_name']), cs['class_name'])}"
-                f"-{section_names.get(str(cs['section']), cs['section'])}"
+                f"{class_names.get(str(cs['class_id']), cs['class_id'])}"
+                f"-{section_names.get(str(cs['sec_id']), cs['sec_id'])}"
             )
-            row = sec_counts.get((cs['class_name'], cs['section']))
+            row = sec_counts.get((cs['class_id'], cs['sec_id']))
             class_attendance_status.append({
                 'label': label,
                 'marked': bool(row),

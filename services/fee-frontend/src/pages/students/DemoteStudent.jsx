@@ -24,7 +24,7 @@ export default function DemoteStudent() {
     queryFn: () => masterApi.getSectionMaster().then(listOf),
   })
 
-  const params = { class_name: classId, ...(section && { section }) }
+  const params = { class_id: classId, ...(section && { section_id: section }) }
   const { data: students = [], isLoading } = useQuery({
     queryKey: ['demote-class-students', params],
     queryFn: () => feeApi.promoteClassStudents(params).then(r => r.data),
@@ -40,8 +40,8 @@ export default function DemoteStudent() {
 
   const demoteMutation = useMutation({
     mutationFn: () => feeApi.cloneClassStudents({
-      class_name: classId, section,
-      target_class_name: targetClassId, target_section: targetSection,
+      class_id: classId, section_id: section,
+      target_class_id: targetClassId, target_section_id: targetSection,
     }),
     onSuccess: (res) => {
       toast.success(res.data?.detail?.replace('cloned', 'demoted') || 'Students demoted to the new class!')

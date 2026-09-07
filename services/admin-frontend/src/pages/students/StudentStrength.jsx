@@ -1,16 +1,25 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Users, TrendingUp, Printer, Download } from "lucide-react";
+import { Users, TrendingUp, Printer, Download, LayoutGrid, VenetianMask } from "lucide-react";
 import { studentsApi } from "../../services/api";
+
+// Each view re-presents the SAME per-class rows from the strength API —
+// class-wise emphasizes the class totals, gender-wise emphasizes the
+// boys/girls split (still broken down by class, per spec).
+const VIEWS = [
+  { key: 'class', label: 'Class Wise Strength', icon: LayoutGrid },
+  { key: 'gender', label: 'Gender Wise Strength', icon: VenetianMask },
+];
 
 export default function StudentStrength() {
   const [filters, setFilters] = useState({
     session: new Date().getFullYear() + '-' + (new Date().getFullYear() + 1),
   });
+  const [view, setView] = useState('class');
 
   const { data: strengthData, isLoading } = useQuery({
     queryKey: ['studentStrength', filters],
-    queryFn: () => studentsApi.getStrength(filters),
+    queryFn: () => studentsApi.getStrength(filters).then(r => r.data),
   });
 
   const handlePrint = () => {
@@ -144,113 +153,228 @@ export default function StudentStrength() {
         </div>
       </div>
 
-      {/* Class-wise Table */}
-      <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Class
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Total
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Boys
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Girls
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Active
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Inactive
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Boy %
-                </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Girl %
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {isLoading ? (
+      {/* View switcher */}
+      <div className="flex items-center gap-2 mb-4 print:hidden">
+        {VIEWS.map(v => {
+          const Icon = v.icon;
+          const active = view === v.key;
+          return (
+            <button
+              key={v.key}
+              onClick={() => setView(v.key)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                active
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {v.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {view === 'class' ? (
+        /* Class-wise Table */
+        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <td colSpan="8" className="px-6 py-8 text-center text-gray-500">
-                    Loading strength data...
-                  </td>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Class
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Total
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Boys
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Girls
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Active
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Inactive
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Boy %
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Girl %
+                  </th>
                 </tr>
-              ) : strengthData?.results?.length === 0 ? (
-                <tr>
-                  <td colSpan="8" className="px-6 py-8 text-center text-gray-500">
-                    No student data available
-                  </td>
-                </tr>
-              ) : (
-                <>
-                  {strengthData?.results?.map((item, index) => (
-                    <tr key={index} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
-                        {item.class_name}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center font-semibold text-blue-600">
-                        {item.total}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
-                        {item.boys}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
-                        {item.girls}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-green-600">
-                        {item.active}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-red-600">
-                        {item.inactive}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
-                        {item.total > 0 ? ((item.boys / item.total) * 100).toFixed(1) : 0}%
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
-                        {item.total > 0 ? ((item.girls / item.total) * 100).toFixed(1) : 0}%
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="bg-gray-100 font-bold">
-                    <td className="px-6 py-4 whitespace-nowrap text-gray-900">
-                      TOTAL
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-blue-600">
-                      {totalStats.total}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
-                      {totalStats.boys}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
-                      {totalStats.girls}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-green-600">
-                      {totalStats.active}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-red-600">
-                      {totalStats.inactive}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
-                      {totalStats.total > 0 ? ((totalStats.boys / totalStats.total) * 100).toFixed(1) : 0}%
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
-                      {totalStats.total > 0 ? ((totalStats.girls / totalStats.total) * 100).toFixed(1) : 0}%
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan="8" className="px-6 py-8 text-center text-gray-500">
+                      Loading strength data...
                     </td>
                   </tr>
-                </>
-              )}
-            </tbody>
-          </table>
+                ) : strengthData?.results?.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="px-6 py-8 text-center text-gray-500">
+                      No student data available
+                    </td>
+                  </tr>
+                ) : (
+                  <>
+                    {strengthData?.results?.map((item, index) => (
+                      <tr key={index} className="hover:bg-gray-50">
+                        <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                          {item.class_name}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center font-semibold text-blue-600">
+                          {item.total}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
+                          {item.boys}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
+                          {item.girls}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-green-600">
+                          {item.active}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-red-600">
+                          {item.inactive}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
+                          {item.total > 0 ? ((item.boys / item.total) * 100).toFixed(1) : 0}%
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
+                          {item.total > 0 ? ((item.girls / item.total) * 100).toFixed(1) : 0}%
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-gray-100 font-bold">
+                      <td className="px-6 py-4 whitespace-nowrap text-gray-900">
+                        TOTAL
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-blue-600">
+                        {totalStats.total}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
+                        {totalStats.boys}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-900">
+                        {totalStats.girls}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-green-600">
+                        {totalStats.active}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-red-600">
+                        {totalStats.inactive}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
+                        {totalStats.total > 0 ? ((totalStats.boys / totalStats.total) * 100).toFixed(1) : 0}%
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-gray-600">
+                        {totalStats.total > 0 ? ((totalStats.girls / totalStats.total) * 100).toFixed(1) : 0}%
+                      </td>
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* Gender-wise Table — same rows, gender columns emphasized with a visual split bar per class */
+        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Class
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Boys
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Girls
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Total
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-48">
+                    Boys : Girls Split
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
+                      Loading strength data...
+                    </td>
+                  </tr>
+                ) : strengthData?.results?.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
+                      No student data available
+                    </td>
+                  </tr>
+                ) : (
+                  <>
+                    {strengthData?.results?.map((item, index) => {
+                      const boyPct = item.total > 0 ? (item.boys / item.total) * 100 : 0;
+                      const girlPct = item.total > 0 ? (item.girls / item.total) * 100 : 0;
+                      return (
+                        <tr key={index} className="hover:bg-gray-50">
+                          <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">
+                            {item.class_name}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-center text-green-700 font-semibold">
+                            {item.boys}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-center text-pink-600 font-semibold">
+                            {item.girls}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-center font-semibold text-blue-600">
+                            {item.total}
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex h-3 w-full rounded-full overflow-hidden bg-gray-100">
+                              <div className="bg-green-500" style={{ width: `${boyPct}%` }} title={`Boys ${boyPct.toFixed(1)}%`} />
+                              <div className="bg-pink-500" style={{ width: `${girlPct}%` }} title={`Girls ${girlPct.toFixed(1)}%`} />
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    <tr className="bg-gray-100 font-bold">
+                      <td className="px-6 py-4 whitespace-nowrap text-gray-900">
+                        TOTAL
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-green-700">
+                        {totalStats.boys}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-pink-600">
+                        {totalStats.girls}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center text-blue-600">
+                        {totalStats.total}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex h-3 w-full rounded-full overflow-hidden bg-gray-200">
+                          <div className="bg-green-600" style={{ width: `${totalStats.total > 0 ? (totalStats.boys / totalStats.total) * 100 : 0}%` }} />
+                          <div className="bg-pink-600" style={{ width: `${totalStats.total > 0 ? (totalStats.girls / totalStats.total) * 100 : 0}%` }} />
+                        </div>
+                      </td>
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Print Styles */}
       <style>{`

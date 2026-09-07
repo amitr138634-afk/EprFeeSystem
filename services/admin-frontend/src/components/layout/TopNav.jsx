@@ -11,6 +11,22 @@ import useAuthStore from '../../store/authStore'
 import { authApi } from '../../services/api'
 
 /* ──────────────────────────────────────────────────────────────────────────
+ * Recently-added menu items get a small "New" pill next to their label.
+ * Add a route here when you ship a new page; remove it once it's no longer new.
+ * ──────────────────────────────────────────────────────────────────────── */
+const NEW_MENU_PATHS = new Set([
+  '/attendance/staff/shift-assignment',
+])
+
+function NewBadge() {
+  return (
+    <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 text-[9px] font-bold uppercase tracking-wide align-middle">
+      New
+    </span>
+  )
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
  * Nav config
  * ──────────────────────────────────────────────────────────────────────── */
 const SCHOOL_ADMIN_NAV = [
@@ -254,6 +270,7 @@ function NavEntry({ entry }) {
                       )}
                     >
                       {item.label}
+                      {NEW_MENU_PATHS.has(item.to) && <NewBadge />}
                     </NavLink>
                   ))}
                 </div>
@@ -285,6 +302,7 @@ function NavEntry({ entry }) {
                           )}
                         >
                           {item.label}
+                          {NEW_MENU_PATHS.has(item.to) && <NewBadge />}
                         </NavLink>
                       ))}
                     </div>
@@ -311,6 +329,7 @@ function NavEntry({ entry }) {
                 >
                   {item.accent && <Plus size={14} className="shrink-0" />}
                   {item.label}
+                  {NEW_MENU_PATHS.has(item.to) && <NewBadge />}
                 </NavLink>
               ))}
             </div>
@@ -340,6 +359,7 @@ function MobileLink({ item, onNavigate }) {
     >
       {item.accent && <Plus size={14} className="shrink-0" />}
       {item.label}
+      {NEW_MENU_PATHS.has(item.to) && <NewBadge />}
     </NavLink>
   )
 }

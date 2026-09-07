@@ -48,6 +48,7 @@ import AttendanceSummary from './pages/attendance/AttendanceSummary'
 
 // School Admin — Staff Attendance
 import ShiftMaster from './pages/attendance/ShiftMaster'
+import ShiftAssignment from './pages/attendance/ShiftAssignment'
 import StaffAttendance from './pages/attendance/StaffAttendance'
 import StaffMonthlyReport from './pages/attendance/StaffMonthlyReport'
 import HolidayMaster from './pages/attendance/HolidayMaster'
@@ -183,6 +184,7 @@ export default function App() {
 
         {/* ── Staff Attendance ─────────────────────────────────────── */}
         <Route path="attendance/staff/shifts"         element={<SR roles={ADMIN_ONLY}><ShiftMaster /></SR>} />
+        <Route path="attendance/staff/shift-assignment" element={<SR roles={ADMIN_ONLY}><ShiftAssignment /></SR>} />
         <Route path="attendance/staff/mark"           element={<SR roles={ADMIN_ONLY}><StaffAttendance /></SR>} />
         <Route path="attendance/staff/monthly"        element={<SR roles={ADMIN_ONLY}><StaffMonthlyReport /></SR>} />
         <Route path="attendance/staff/holidays"       element={<SR roles={ADMIN_ONLY}><HolidayMaster /></SR>} />

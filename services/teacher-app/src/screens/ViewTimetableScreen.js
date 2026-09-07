@@ -18,7 +18,7 @@ export default function ViewTimetableScreen() {
       const { data } = await teacherApi.timetable()
       const d = data.days || []
       setDays(d)
-      setSession(data.session_year || '')
+      setSession(data.session || '')
       // Default to today's day if it has periods, else first day with periods, else first day.
       const todayCode = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()]
       const withPeriods = d.filter(x => (x.periods || []).length > 0)

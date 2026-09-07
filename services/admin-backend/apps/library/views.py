@@ -167,14 +167,16 @@ class MemberSearchView(APIView):
         results = []
         if member_type == 'student':
             from apps.students.models import Student
+            from apps.students.utils import resolve_student_class_section
             qs = Student.objects.all()
             if q:
                 qs = qs.filter(Q(student_name__icontains=q) | Q(admission_no__icontains=q))
             for s in qs.order_by('student_name')[:25]:
                 if s.id in existing:
                     continue
+                class_name, _ = resolve_student_class_section(s)
                 results.append({'member_id': s.id, 'name': s.student_name, 'code': s.admission_no,
-                                'detail': f'{s.class_name or ""}'})
+                                'detail': f'{class_name or ""}'})
         else:
             from apps.staff.models import Staff
             qs = Staff.objects.all()

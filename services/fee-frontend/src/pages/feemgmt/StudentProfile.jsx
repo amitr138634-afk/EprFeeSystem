@@ -4,10 +4,11 @@ import {
   ArrowLeft, User, Phone, Mail, Calendar,
   Wallet, Receipt, CheckCircle2, AlertTriangle, FileEdit, Bus, Percent,
   FileText, CreditCard, Tags, KeyRound, Printer, ChevronRight, TrendingUp,
-  GraduationCap, Users, Download, Eye, Sparkles,
+  GraduationCap, Users, Download, Eye, Sparkles, RefreshCw,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { feeApi } from '../../services/api'
+import { confirmDelete } from '../../utils/confirmDelete'
 import OnlinePaymentModal from '../../components/OnlinePaymentModal'
 import AssignAdditionalHeadModal from '../../components/AssignAdditionalHeadModal'
 
@@ -78,6 +79,7 @@ export default function StudentProfile() {
   const [showOnlinePay, setShowOnlinePay] = useState(false)
   const [showAdditionalHead, setShowAdditionalHead] = useState(false)
   const [generatingCreds, setGeneratingCreds] = useState(false)
+  const [reapplying, setReapplying] = useState(false)
 
   const fetchProfile = async () => {
     setLoading(true)
@@ -93,6 +95,26 @@ export default function StudentProfile() {
   }
 
   useEffect(() => { fetchProfile() }, [studentId])
+
+  // Re-apply the student's class fee structure (fresh head amounts) and wipe
+  // all non-transport discounts. Transport dues + discount stay untouched.
+  const handleReapplyStructure = async () => {
+    const ok = await confirmDelete(
+      'Head amounts fresh laga denge (class structure se). Saare discounts DELETE ho jayenge (transport chhodkar). Transport waise hi rahega.',
+      { title: "Class ka fee structure dobara apply karein?", confirmButtonText: 'Yes, re-apply' }
+    )
+    if (!ok) return
+    setReapplying(true)
+    try {
+      const res = await feeApi.reapplyFeeStructure(studentId)
+      toast.success(res.data?.detail || 'Fee structure re-applied')
+      await fetchProfile()
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Failed to re-apply structure')
+    } finally {
+      setReapplying(false)
+    }
+  }
 
   // Paying several months in one submit creates one FeePaid row per month but
   // they all share a receipt number (rec_no) — group them back into a single
@@ -173,6 +195,7 @@ export default function StudentProfile() {
     { label: 'Apply Transport', icon: Bus, onClick: () => goTo('apply-transport') },
     { label: 'Apply Discount', icon: Percent, onClick: () => goTo('apply-discount'), disabled: !student.has_fee_structure },
     { label: 'Additional Head', icon: Tags, onClick: () => setShowAdditionalHead(true) },
+    { label: reapplying ? 'Applying…' : 'Re-apply Structure', icon: RefreshCw, onClick: handleReapplyStructure, disabled: reapplying },
     { label: 'Certificate Upload', icon: FileText, onClick: () => goTo('certificates') },
     !student.username && {
       label: generatingCreds ? 'Generating...' : 'Generate Username/Password',
@@ -231,9 +254,9 @@ export default function StudentProfile() {
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white truncate">{student.student_name}</h1>
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 <span className="badge-gray">{student.admission_no}</span>
-                <span className={student.status === 'active' ? 'badge-green' : 'badge-gray'}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${student.status === 'active' ? 'bg-green-500' : 'bg-gray-400'}`} />
-                  {student.status.toUpperCase()}
+                <span className={student.is_shown === 'YES' ? 'badge-green' : 'badge-gray'}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${student.is_shown === 'YES' ? 'bg-green-500' : 'bg-gray-400'}`} />
+                  {student.tc_issue === 'YES' ? 'TC ISSUED' : (student.is_shown === 'YES' ? 'ACTIVE' : 'INACTIVE')}
                 </span>
                 {student.transport && <span className="badge-blue"><Bus size={11} /> Transport</span>}
               </div>
@@ -454,6 +477,68 @@ export default function StudentProfile() {
           </div>
         </div>
       </div>
+
+      {/* ── Fee Structure summary (rows: School Fee / Transport / Paid / Balance × months) ── */}
+      {student.has_fee_structure && student.fee_structure?.length > 0 && (() => {
+        const fs = student.fee_structure
+        const isTransport = h => h.head_name === 'Transport'
+        const field = (h, month, f) => { const c = h.months.find(x => x.month === month); return c ? (c[f] || 0) : 0 }
+        const schoolFee = m => fs.filter(h => !isTransport(h)).reduce((s, h) => s + field(h, m, 'due'), 0)
+        const transportFee = m => fs.filter(isTransport).reduce((s, h) => s + field(h, m, 'due'), 0)
+        const discountM = m => fs.reduce((s, h) => s + field(h, m, 'discount'), 0)
+        const paidM = m => fs.reduce((s, h) => s + field(h, m, 'paid'), 0)
+        const balanceM = m => fs.reduce((s, h) => s + field(h, m, 'balance'), 0)
+
+        const baseMonths = fs[0]?.months || []
+        const monthCols = baseMonths
+          .map(m => ({ month: m.month, name: m.month_name }))
+          .filter(mc => (schoolFee(mc.month) + transportFee(mc.month) + paidM(mc.month)) > 0)
+
+        const rows = [
+          { label: 'School Fee', fn: schoolFee, total: fs.filter(h => !isTransport(h)).reduce((s, h) => s + h.annual_total, 0), cls: 'text-gray-900 dark:text-white' },
+          { label: 'Transport Fee', fn: transportFee, total: fs.filter(isTransport).reduce((s, h) => s + h.annual_total, 0), cls: 'text-gray-900 dark:text-white' },
+          { label: 'Discount', fn: discountM, total: student.total_discount, cls: 'text-blue-600 dark:text-blue-400' },
+          { label: 'Paid', fn: paidM, total: student.total_paid, cls: 'text-green-600 dark:text-green-400' },
+          { label: 'Balance', fn: balanceM, total: student.total_balance, cls: 'text-amber-600 dark:text-amber-400' },
+        ]
+
+        return (
+          <div className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="flex items-center gap-2 px-6 py-4 border-b border-gray-100 dark:border-slate-800">
+              <Receipt size={16} className="text-gray-400 dark:text-slate-500" />
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">Fee Structure</h2>
+              <span className="hidden sm:inline text-xs text-gray-400 dark:text-slate-500">— month wise summary</span>
+            </div>
+            {monthCols.length === 0 ? (
+              <p className="px-6 py-6 text-sm text-gray-400 dark:text-slate-500">No monthly fee data.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th className="sticky left-0 z-20 bg-gray-50 dark:bg-slate-800">Particulars</th>
+                      {monthCols.map(mc => <th key={mc.month} className="text-right">{mc.name}</th>)}
+                      <th className="text-right font-bold">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(r => (
+                      <tr key={r.label}>
+                        <td className={`sticky left-0 z-10 bg-white dark:bg-slate-900 font-semibold whitespace-nowrap ${r.cls}`}>{r.label}</td>
+                        {monthCols.map(mc => {
+                          const v = r.fn(mc.month)
+                          return <td key={mc.month} className={`text-right ${v > 0 ? r.cls : 'text-gray-300 dark:text-slate-600'}`}>{v > 0 ? inr(v) : '—'}</td>
+                        })}
+                        <td className={`text-right font-bold ${r.cls}`}>{inr(r.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )
+      })()}
 
       {/* ── 7. Full Payment History ───────────────────────────────── */}
       <div id="payment-history" className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden scroll-mt-4">

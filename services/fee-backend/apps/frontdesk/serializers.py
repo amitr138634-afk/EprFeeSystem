@@ -25,7 +25,7 @@ class HalfDayRequestSerializer(serializers.ModelSerializer):
         model = HalfDayRequest
         fields = '__all__'
         read_only_fields = [
-            'id', 'student_id', 'admission_no', 'student_name', 'class_name', 'section_name',
+            'id', 'student_id', 'admission_no', 'student_name', 'class_id', 'sec_id',
             'status', 'reviewed_by_name', 'review_remarks', 'reviewed_at', 'created_at',
         ]
 

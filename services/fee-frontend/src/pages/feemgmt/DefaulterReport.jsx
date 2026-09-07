@@ -34,8 +34,8 @@ export default function DefaulterReport() {
     session: activeSession,
     ...(fromMonth && { from_month: fromMonth }),
     ...(toMonth && { to_month: toMonth }),
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
   }
 
   const { data: rows = [], isLoading } = useQuery({

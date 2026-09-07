@@ -97,46 +97,43 @@ function QueryTab() {
   })
 
   // Fetch fee structure when class is selected
+  const MONTH_ABBR = ['apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'jan', 'feb', 'mar']
+  const MONTH_FULL = ['april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'january', 'february', 'march']
+
   const fetchFeeStructure = async (classId, type) => {
     try {
       console.log('🔍 Fetching fee structure for:', { classId, type, session: currentSession })
-      const response = await feeApi.amounts({ class_id: classId, type, session: currentSession })
-      const fees = response.data.results || response.data
-      console.log('📊 Fee data received:', fees)
-      
-      if (!fees || fees.length === 0) {
+      // FeeAmount is one wide row per class+type+session (head1_apr..head20_mar);
+      // head names/order come from that session's Fee Heads (FeeHead), not FeeAmount.
+      const [amountsRes, headsRes] = await Promise.all([
+        feeApi.amounts({ class_id: classId, type, session: currentSession }),
+        feeApi.heads(),
+      ])
+      const rows = amountsRes.data.results || amountsRes.data
+      const feeRow = Array.isArray(rows) ? rows[0] : rows
+      const headsData = headsRes.data.results || headsRes.data
+      const headDef = Array.isArray(headsData) ? headsData[0] : null
+      console.log('📊 Fee data received:', feeRow)
+
+      if (!feeRow || !headDef) {
         console.warn('⚠️ No fee data found for this class and type')
         setFeeStructure([])
         toast.error('No fee structure defined for this class')
         return
       }
-      
-      const structured = fees.map(fee => {
-        const months = {
-          april: parseFloat(fee.april || 0),
-          may: parseFloat(fee.may || 0),
-          june: parseFloat(fee.june || 0),
-          july: parseFloat(fee.july || 0),
-          august: parseFloat(fee.august || 0),
-          september: parseFloat(fee.september || 0),
-          october: parseFloat(fee.october || 0),
-          november: parseFloat(fee.november || 0),
-          december: parseFloat(fee.december || 0),
-          january: parseFloat(fee.january || 0),
-          february: parseFloat(fee.february || 0),
-          march: parseFloat(fee.march || 0)
-        }
-        
+
+      const structured = []
+      for (let i = 1; i <= 20; i++) {
+        const headName = (headDef[`head${i}`] || '').trim()
+        if (!headName) continue
+        const months = {}
+        MONTH_FULL.forEach((full, idx) => {
+          months[full] = parseFloat(feeRow[`head${i}_${MONTH_ABBR[idx]}`] || 0)
+        })
         const annual = Object.values(months).reduce((sum, val) => sum + val, 0)
-        
-        return {
-          head_name: fee.head_name,
-          frequency: fee.frequency,
-          months: months,
-          annual_amount: annual
-        }
-      })
-      
+        structured.push({ head_name: headName, months, annual_amount: annual })
+      }
+
       console.log('✅ Structured fee data:', structured)
       setFeeStructure(structured)
       toast.success(`Fee structure loaded: ${structured.length} heads`)

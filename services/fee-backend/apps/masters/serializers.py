@@ -130,7 +130,7 @@ class StudentCertificateSerializer(serializers.ModelSerializer):
 
 class StudentDetailSerializer(serializers.ModelSerializer):
     """Full editable Student record — backs the 'Complete Detail' form.
-    `class_name` changes are detected by the view (StudentDetailUpdateView),
+    `class_id` changes are detected by the view (StudentDetailUpdateView),
     which requires an `effective_month` and splits the fee structure
     accordingly; this serializer just persists the field values."""
 

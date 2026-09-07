@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { salaryMonthlyApi } from '../../services/api'
 import useAuthStore from '../../store/authStore'
+import { confirmDelete } from '../../utils/confirmDelete'
 
 const MONTHS = [
   { v: 'apr', l: 'April' }, { v: 'may', l: 'May' }, { v: 'jun', l: 'June' }, { v: 'jul', l: 'July' },
@@ -165,10 +166,12 @@ export default function GenerateSalary() {
     onError: e => toast.error(e.response?.data?.detail || 'Failed to finalize salary'),
   })
 
-  const handleFinalize = () => {
-    if (window.confirm(`Finalize salary for ${MONTHS.find(m => m.v === month)?.l} ${activeSession}? Editing and regeneration will be locked after this.`)) {
-      finalizeMutation.mutate()
-    }
+  const handleFinalize = async () => {
+    const ok = await confirmDelete(
+      'Editing and regeneration will be locked after this.',
+      { title: `Finalize salary for ${MONTHS.find(m => m.v === month)?.l} ${activeSession}?`, confirmButtonText: 'Yes, finalize' }
+    )
+    if (ok) finalizeMutation.mutate()
   }
 
   const totalNet = rows.reduce((s, r) => s + r.net_salary, 0)

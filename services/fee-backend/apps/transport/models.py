@@ -121,22 +121,6 @@ class Stop(models.Model):
         return f'{self.name} ({self.route.name})'
 
 
-class StudentTransport(models.Model):
-    STATUS_CHOICES = [('active', 'Active'), ('inactive', 'Inactive')]
-
-    student_id = models.IntegerField()
-    student_name = models.CharField(max_length=200)
-    route = models.ForeignKey(Route, on_delete=models.CASCADE)
-    stop = models.ForeignKey(Stop, on_delete=models.CASCADE)
-    session_year = models.CharField(max_length=10)
-    start_date = models.DateField()
-    end_date = models.DateField(null=True, blank=True)
-    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='active')
-
-    class Meta:
-        db_table = 'student_transport'
-
-
 class TransportAttendance(models.Model):
     """Route-wise, trip-wise (morning/evening) per-student attendance.
     `status_id` references masters.AttendanceMaster.id (Present, Absent,

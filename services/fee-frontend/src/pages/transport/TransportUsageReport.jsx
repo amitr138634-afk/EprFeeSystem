@@ -50,8 +50,8 @@ export default function TransportUsageReport({ title, subtitle, showVehicleFilte
     ...(vehicleId && { vehicle_id: vehicleId }),
     ...(routeId && { route_id: routeId }),
     ...(stopId && { stop_id: stopId }),
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
   }
 
   const { data: rows = [], isLoading } = useQuery({

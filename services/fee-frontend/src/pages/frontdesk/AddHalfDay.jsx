@@ -48,7 +48,7 @@ export default function AddHalfDay() {
     if (!existing) return
     setStudent({
       id: existing.student_id, admission_no: existing.admission_no, student_name: existing.student_name,
-      class_name: existing.class_name, section: existing.section_name,
+      class_id: existing.class_id, section_id: existing.sec_id,
     })
     setQuery(`${existing.student_name} (${existing.admission_no})`)
     setTakenBy(existing.taken_by)
@@ -120,7 +120,7 @@ export default function AddHalfDay() {
 
     saveMutation.mutate({
       student_id: student.id, admission_no: student.admission_no, student_name: student.student_name,
-      class_name: student.class_name, section_name: student.section,
+      class_id: student.class_id, sec_id: student.section_id,
       taken_by: takenBy, person_name: personName, mobile, relation,
       leave_date: leaveDate, leave_time: leaveTime,
       expected_return_time: expectedReturnTime || null,

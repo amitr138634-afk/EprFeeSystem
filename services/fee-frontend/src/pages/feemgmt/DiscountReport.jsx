@@ -33,7 +33,7 @@ export default function DiscountReport() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
+    ...(className && { class_id: className }),
     ...(category && { category }),
     ...(month && { month }),
     ...(search && { search }),

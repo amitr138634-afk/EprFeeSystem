@@ -1,5 +1,5 @@
 from django.db import models
-from apps.students.models import ClassMaster, ClassSectionMaster
+from apps.students.models import ClassMaster, SectionMaster
 from apps.staff.models import Staff
 
 
@@ -55,22 +55,27 @@ class Timetable(models.Model):
         ('THU', 'Thursday'), ('FRI', 'Friday'), ('SAT', 'Saturday'),
     ]
 
-    class_ref = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='timetables')
-    sections = models.ManyToManyField(ClassSectionMaster, blank=True, related_name='timetables')
+    class_id = models.ForeignKey(ClassMaster, on_delete=models.CASCADE, related_name='timetables')
+    # M2M to SectionMaster directly (real SectionMaster ids) — class_id
+    # above already pins the class, so no ambiguity in "which Section A"
+    # without going through ClassSectionMaster; every table in this app
+    # stores class_id/sec_id as the real ClassMaster/SectionMaster ids,
+    # no exceptions.
+    sec_id = models.ManyToManyField(SectionMaster, blank=True, related_name='timetables')
     day = models.CharField(max_length=3, choices=DAYS)
     period = models.ForeignKey(Period, on_delete=models.CASCADE, related_name='timetable_entries')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, null=True, blank=True)
     teacher = models.ForeignKey(Staff, on_delete=models.SET_NULL, null=True, blank=True)
     room = models.CharField(max_length=20, blank=True)
-    session_year = models.CharField(max_length=10)
+    session = models.CharField(max_length=10)
 
     class Meta:
         db_table = 'timetable'
         ordering = ['day', 'period__period_order']
 
     def __str__(self):
-        sections_str = ', '.join([s.section_name for s in self.sections.all()]) if self.sections.exists() else 'All'
-        return f'{self.class_ref.class_name} ({sections_str}) - {self.day} - {self.period}'
+        sections_str = ', '.join([s.section for s in self.sec_id.all()]) if self.sec_id.exists() else 'All'
+        return f'{self.class_id.class_name} ({sections_str}) - {self.day} - {self.period}'
 
 
 class SubstituteTeacher(models.Model):

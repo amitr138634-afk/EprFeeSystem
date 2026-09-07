@@ -9,6 +9,20 @@ from utils.permissions import IsSchoolStaff, IsSchoolAdmin
 from utils.session import SessionScopedMixin, current_session_year
 
 
+def _resolve_section_master_id(section_id):
+    """`section_id` query params on this app's endpoints are still
+    ClassSectionMaster ids (the frontend's class-scoped section dropdown
+    enumerates those) — but Timetable.sec_id stores real SectionMaster ids
+    directly, so translate before filtering. See
+    session-field-naming-convention memory / academics/views.py's twin
+    helper for the same pattern applied app-wide."""
+    if not section_id:
+        return None
+    from apps.students.models import ClassSectionMaster
+    cs = ClassSectionMaster.objects.filter(id=section_id).first()
+    return cs.section_master_id if cs else None
+
+
 class SubjectListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
     serializer_class = SubjectSerializer
     permission_classes = [IsSchoolStaff]
@@ -24,15 +38,15 @@ class PeriodListCreateView(generics.ListCreateAPIView):
 class TimetableListCreateView(SessionScopedMixin, generics.ListCreateAPIView):
     serializer_class = TimetableSerializer
     permission_classes = [IsSchoolStaff]
-    queryset = Timetable.objects.select_related('class_ref', 'subject', 'teacher', 'period').prefetch_related('sections')
+    queryset = Timetable.objects.select_related('class_id', 'subject', 'teacher', 'period').prefetch_related('sec_id')
 
     def get_queryset(self):
         qs = super().get_queryset()
         params = self.request.query_params
         if params.get('class_id'):
-            qs = qs.filter(class_ref_id=params['class_id'])
+            qs = qs.filter(class_id_id=params['class_id'])
         if params.get('section_id'):
-            qs = qs.filter(sections__id=params['section_id'])
+            qs = qs.filter(sec_id__id=_resolve_section_master_id(params['section_id']))
         if params.get('teacher_id'):
             qs = qs.filter(teacher_id=params['teacher_id'])
         if params.get('day'):
@@ -53,8 +67,8 @@ class TeacherTimetableView(APIView):
         timetable = Timetable.objects.filter(teacher_id=teacher_id)
         session_year = current_session_year()
         if session_year:
-            timetable = timetable.filter(session_year=session_year)
-        timetable = timetable.select_related('class_ref', 'section', 'subject', 'period').order_by('day', 'period__order')
+            timetable = timetable.filter(session=session_year)
+        timetable = timetable.select_related('class_id', 'subject', 'period').prefetch_related('sec_id').order_by('day', 'period__period_order')
         serializer = TimetableSerializer(timetable, many=True)
         return Response(serializer.data)
 
@@ -80,7 +94,7 @@ class SubstituteTeacherListCreateView(generics.ListCreateAPIView):
             'original_teacher',
             'substitute_teacher',
             'timetable',
-            'timetable__class_ref',
+            'timetable__class_id',
             'timetable__period',
             'timetable__subject'
         )
@@ -102,5 +116,5 @@ class SubstituteTeacherDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsSchoolAdmin]
     queryset = SubstituteTeacher.objects.select_related(
         'original_teacher', 'substitute_teacher', 'timetable',
-        'timetable__class_ref', 'timetable__period', 'timetable__subject',
+        'timetable__class_id', 'timetable__period', 'timetable__subject',
     )

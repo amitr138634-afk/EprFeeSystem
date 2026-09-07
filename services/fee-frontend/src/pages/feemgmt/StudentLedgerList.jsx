@@ -32,8 +32,8 @@ export default function StudentLedgerList() {
 
   const params = {
     session: activeSession,
-    ...(className && { class_name: className }),
-    ...(section && { section }),
+    ...(className && { class_id: className }),
+    ...(section && { section_id: section }),
     ...(search && { search }),
   }
 
